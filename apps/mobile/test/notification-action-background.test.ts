@@ -124,7 +124,8 @@ function fakeReplayNative() {
       return batch();
     }),
     readResponses: jest.fn(async (_generation: string) => batch()),
-    acceptResponses: jest.fn(async (_generation: string, sequences: string[]) => {
+    acceptResponses: jest.fn(async (acceptedGeneration: string, sequences: string[]) => {
+      if (acceptedGeneration !== String(generation)) return;
       for (const id of sequences) pending.delete(id);
     }),
     detachResponses: jest.fn(async (_generation: string) => undefined),
@@ -848,35 +849,75 @@ describe("replay window safety and receiver transitions", () => {
     const native = fakeReplayNative();
     const response = actionResponse();
     native.capture(response);
-    native.acceptResponses.mockImplementationOnce(async () => undefined); // Same batch read twice.
+    const answer = deferred<unknown>();
+    const acceptance = deferred<undefined>();
+    const originalAccept = native.acceptResponses.getMockImplementation();
+    if (!originalAccept) throw new Error("Missing fixture implementation");
+    let firstRead = true;
+    native.acceptResponses.mockImplementation(async (generation, ids) => {
+      if (firstRead) {
+        firstRead = false; // Force the same batch to be read again.
+        return;
+      }
+      // Both old and new consumers leave the item pending until explicitly
+      // released. The fake enforces the real native generation guard.
+      await acceptance.promise;
+      await originalAccept(generation, ids);
+    });
+    mockConvex.result = () => answer.promise;
     mockNativeModule.current = native;
     clerkSingleton.created = coldClerk("sess_a");
     await startApp("ios", async () => {
       const task = require("../src/notification-action-task");
-      await settle();
-      expect(mockConvex.calls).toHaveLength(1);
-      task.stopNotificationActionReplay();
-      // Reconnect the native consumer without replacing the process registry.
-      const existingListener = [...push.responseListeners][0];
-      if (!existingListener) throw new Error("Missing Expo listener");
-      const stopReconnected = startActionResponseReplay(
-        native,
-        async (value) => {
+      let stopReconnected = () => {};
+      try {
+        await settle();
+        expect(mockConvex.calls).toHaveLength(1);
+        expect(native.acceptResponses).toHaveBeenCalledTimes(2);
+        const retained = native.snapshot().responses;
+        expect(retained).toHaveLength(1);
+        expect(native.finish).not.toHaveBeenCalled();
+        task.stopNotificationActionReplay();
+        const existingListener = [...push.responseListeners][0];
+        if (!existingListener) throw new Error("Missing Expo listener");
+        // Both receiver callbacks reach the exact same process registry.
+        const reconnected = jest.fn(async (value: unknown) => {
           existingListener(value);
-        },
-        jest.fn(),
-      );
-      await settle();
-      expect(native.subscribeResponses).toHaveBeenCalledTimes(2);
-      // Normal Expo's late queued replay still calls that exact handler.
-      tap(response);
+        });
+        stopReconnected = startActionResponseReplay(native, reconnected, jest.fn());
+        await settle();
+        expect(native.subscribeResponses).toHaveBeenCalledTimes(2);
+        expect(reconnected).toHaveBeenCalledTimes(1);
+        expect(reconnected).toHaveBeenCalledWith(retained[0]?.response, retained[0]?.window);
+        expect(native.snapshot().responses).toEqual(retained);
+        expect(native.acceptResponses).toHaveBeenLastCalledWith("2", [retained[0]?.sequence]);
+        expect(mockConvex.calls).toHaveLength(1);
+        expect(push.dismissNotificationAsync).not.toHaveBeenCalled();
+        // Even late Expo replay while ownership and acceptance are pending
+        // must join the first owner, not create another mutation.
+        tap(response);
+        tap(response);
+        await settle();
+        expect(mockConvex.calls).toHaveLength(1);
+        expect(native.finish).not.toHaveBeenCalled();
+      } finally {
+        // Always release both awaits, even if an assertion fails. Old-gen
+        // acceptance cannot remove the new subscription's pending item.
+        task.stopNotificationActionReplay();
+        acceptance.resolve(undefined);
+        answer.resolve(decision({ id: "d_1", state: "answered", answer: { kind: "approve" } }));
+        await settle();
+        stopReconnected();
+      }
+      expect(native.snapshot().responses).toHaveLength(0);
+      expect(mockConvex.calls).toHaveLength(1);
+      expect(native.finish).toHaveBeenCalledTimes(1);
+      expect(push.dismissNotificationAsync).toHaveBeenCalledTimes(1);
+      expect(push.scheduleNotificationAsync).not.toHaveBeenCalled();
       tap(response);
       await settle();
       expect(mockConvex.calls).toHaveLength(1);
       expect(native.finish).toHaveBeenCalledTimes(1);
-      expect(push.dismissNotificationAsync).toHaveBeenCalledTimes(1);
-      expect(native.acceptResponses.mock.calls.length).toBeGreaterThanOrEqual(2);
-      stopReconnected();
     });
   });
 });
