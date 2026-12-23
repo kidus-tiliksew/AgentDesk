@@ -1,4 +1,5 @@
 import { type Decision, decisionSchema } from "@agentdesk/contract";
+import type { NativeWindow } from "../modules/notification-action-background";
 import { formatAnswer } from "./format-answer";
 import { isRecordId } from "./notification-route";
 
@@ -63,6 +64,8 @@ export type ActionRequest = {
   categoryId: string;
   actionId: ActionId;
   decisionId: string;
+  // Trusted bridge metadata, never read from an Expo notification payload.
+  replayWindow?: NativeWindow;
 };
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -184,6 +187,8 @@ export function isAnswered(value: unknown): boolean {
 export type ActionWindow = {
   // Whether iOS has expired the window.
   expired(): boolean;
+  // A replay of already finished work is discarded, not answered unprotected.
+  finished?(): boolean;
   // Calls `listener` once if the window expires.
   onExpire(listener: () => void): void;
   // Ends the background task. Safe to call more than once.
@@ -211,26 +216,46 @@ export type ActionDeps = {
 // memory; the backend's settlement still protects a press seen again after
 // a restart or on another device.
 export class ResponseRegistry {
-  private readonly entries = new Map<string, Promise<void>>();
+  private readonly entries = new Map<string, { promise: Promise<void>; completed: boolean }>();
 
   constructor(private readonly limit = 64) {}
 
   claim(request: ActionRequest, start: () => Promise<void>): Promise<void> {
     const key = `${request.requestId}\u0000${request.actionId}`;
     const existing = this.entries.get(key);
-    if (existing !== undefined) {
-      return existing;
-    }
-    const processing = start();
-    this.entries.set(key, processing);
-    while (this.entries.size > this.limit) {
-      const oldest = this.entries.keys().next().value;
-      if (oldest === undefined) {
-        break;
+    if (existing !== undefined) return existing.promise;
+    // Reserve ownership before start: reentrant transports join this promise.
+    let resolve!: () => void;
+    let reject!: (error: unknown) => void;
+    const promise = new Promise<void>((done, fail) => {
+      resolve = done;
+      reject = fail;
+    });
+    const entry = { promise, completed: false };
+    this.entries.set(key, entry);
+    const settle = () => {
+      entry.completed = true;
+      const completed = [...this.entries].filter(([, value]) => value.completed);
+      for (const [oldest] of completed.slice(0, Math.max(0, completed.length - this.limit))) {
+        this.entries.delete(oldest);
       }
-      this.entries.delete(oldest);
+    };
+    try {
+      Promise.resolve(start()).then(
+        () => {
+          settle();
+          resolve();
+        },
+        (error: unknown) => {
+          settle();
+          reject(error);
+        },
+      );
+    } catch (error) {
+      settle();
+      reject(error);
     }
-    return processing;
+    return promise;
   }
 }
 
@@ -266,6 +291,7 @@ export async function answerAction(request: ActionRequest, deps: ActionDeps): Pr
   try {
     window = await deps.window(request);
     const current = window;
+    if (current.finished?.()) return;
     current.onExpire(() => {
       if (!sent) {
         expiryPosts.push(post(FAILED_BODY));
@@ -319,11 +345,13 @@ export function handleNotificationResponse(
   value: unknown,
   registry: ResponseRegistry,
   deps: ActionDeps,
+  replayWindow?: NativeWindow,
 ): Promise<void> {
   const request = parseActionResponse(value);
   if (request === null) {
     return Promise.resolve();
   }
+  if (replayWindow !== undefined) request.replayWindow = replayWindow;
   return registry.claim(request, () => answerAction(request, deps));
 }
 

@@ -24,6 +24,7 @@ mkdir -p "$generated/ExpoModulesCore" "$generated/ExpoNotifications" "$generated
 cp "$modules_core/ios/Utilities/Mutex.swift" "$generated/ExpoModulesCore/"
 cp "$here/Stubs/ExpoModulesCoreStubs.swift" "$generated/ExpoModulesCore/"
 cp "$here/../ios/ColdPressHostStart.swift" "$generated/Handoff/"
+cp "$here/../ios/PendingActionResponses.swift" "$generated/Handoff/"
 
 manager_source="$notifications/ios/ExpoNotifications/Notifications/NotificationCenterManager.swift"
 manager="$generated/ExpoNotifications/NotificationCenterManager.swift"

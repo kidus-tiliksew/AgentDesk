@@ -857,3 +857,46 @@ describe("the background window", () => {
     expect(events).toEqual(["send d_1 approve", `notify ${SIGN_IN_BODY}`, "finish"]);
   });
 });
+
+describe("registry lifetime across replay transports", () => {
+  test("more than the completed-history bound cannot evict an in-flight owner", async () => {
+    const registry = new ResponseRegistry(2);
+    let resolve!: () => void;
+    const pending = new Promise<void>((done) => {
+      resolve = done;
+    });
+    const request = {
+      requestId: "live",
+      actionId: "approve",
+      categoryId: "decision-approve-reject",
+      decisionId: "d_live",
+    } as const;
+    const start = jest.fn(() => pending);
+    const owner = registry.claim(request, start);
+    for (let index = 0; index < 8; index += 1) {
+      await registry.claim({ ...request, requestId: String(index) }, async () => undefined);
+    }
+    expect(registry.claim(request, start)).toBe(owner);
+    expect(start).toHaveBeenCalledTimes(1);
+    resolve();
+    await owner;
+  });
+
+  test("reentrant delivery joins ownership reserved before starting processing", async () => {
+    const registry = new ResponseRegistry();
+    const request = {
+      requestId: "reentrant",
+      actionId: "approve",
+      categoryId: "decision-approve-reject",
+      decisionId: "d_1",
+    } as const;
+    const duplicate = jest.fn(async () => undefined);
+    let joined: Promise<void> | undefined;
+    const owner = registry.claim(request, async () => {
+      joined = registry.claim(request, duplicate);
+    });
+    expect(joined).toBe(owner);
+    await owner;
+    expect(duplicate).not.toHaveBeenCalled();
+  });
+});

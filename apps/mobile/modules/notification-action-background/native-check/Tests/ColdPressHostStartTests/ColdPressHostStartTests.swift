@@ -16,6 +16,10 @@ import XCTest
 final class FakeEmitter: NotificationDelegate, @unchecked Sendable {
   private let lock = NSLock()
   private var received: [UNNotificationResponse] = []
+  var lastRequestId: String? {
+    lock.lock(); defer { lock.unlock() }
+    return received.last?.notification.request.identifier
+  }
 
   func count(requestId: String) -> Int {
     lock.lock()
@@ -92,8 +96,10 @@ final class FakeHost {
   private(set) var running = false
   private(set) var starts = 0
   var onStart: (() -> Void)?
+  var beforeStart: (() -> Void)?
 
   func start() {
+    beforeStart?()
     starts += 1
     running = true
     NotificationCenterManager.shared.addDelegate(emitter)
@@ -111,9 +117,10 @@ final class FakeHost {
   }
 }
 
-func makeResponse(requestId: String, actionId: String = "approve") -> UNNotificationResponse {
+func makeResponse(requestId: String, actionId: String = "approve", categoryId: String = "decision-approve-reject", data: [String: Any]? = nil) -> UNNotificationResponse {
   let content = UNMutableNotificationContent()
-  content.categoryIdentifier = "decision-approve-reject"
+  content.categoryIdentifier = categoryId
+  content.userInfo = data ?? ["kind": "decision.created", "decisionId": requestId]
   let request = UNNotificationRequest(identifier: requestId, content: content, trigger: nil)
   // UserNotifications has no public initializers for these two types.
   let notification = (UNNotification.self as AnyObject)
@@ -147,6 +154,11 @@ final class ColdPressHostStartTests: XCTestCase {
       NotificationCenterManager.shared.removeDelegate(delegate)
     }
     added = []
+    // The pinned manager is a singleton. Negative controls deliberately leave
+    // responses queued; do not let the next capture delegate see that fixture.
+    let cleanup = FakeEmitter()
+    NotificationCenterManager.shared.addDelegate(cleanup)
+    NotificationCenterManager.shared.removeDelegate(cleanup)
     super.tearDown()
   }
 
@@ -355,5 +367,207 @@ final class ColdPressHostStartTests: XCTestCase {
 
     waitForStart(host, timeout: Double(ColdPressHostStart.attempts) * ColdPressHostStart.retryDelay + 3)
     XCTAssertEqual(host.starts, 1)
+  }
+}
+
+
+/// The same capture operation as the shipping delegate, on the same actor
+/// as subscribe/read/accept. Window hooks avoid UIKit in this macOS package.
+@MainActor
+final class ReplayFixture {
+  var windows: [String: ReplayWindow] = [:]
+  var pinned = Set<String>()
+  var overflow = 0
+  var begins = 0
+  lazy var buffer = PendingActionResponses(hooks: .init(
+    pin: { [unowned self] in self.pinned.insert($0) },
+    unpin: { [unowned self] in self.pinned.remove($0) },
+    window: { [unowned self] in self.windows[$0] },
+    overflow: { [unowned self] in self.overflow += 1 }
+  ))
+
+  func capture(_ response: UNNotificationResponse) {
+    guard let minimal = PendingActionResponse(response), !buffer.isAccepted(minimal) else { return }
+    let id = minimal.key
+    if windows[id] == nil { begins += 1; windows[id] = ReplayWindow(id: id, state: "running") }
+    buffer.capture(minimal, windowId: id)
+  }
+  func requests(_ batch: [String: Any]) -> [String] {
+    (batch["responses"] as! [[String: Any]]).map {
+      let response = $0["response"] as! [String: Any]
+      let notification = response["notification"] as! [String: Any]
+      return (notification["request"] as! [String: Any])["identifier"] as! String
+    }
+  }
+  func sequences(_ batch: [String: Any]) -> [String] {
+    (batch["responses"] as! [[String: Any]]).map { $0["sequence"] as! String }
+  }
+}
+
+final class CapturingDelegate: NotificationDelegate, @unchecked Sendable {
+  let fixture: ReplayFixture
+  let handoff: ColdPressHostStart
+  init(_ fixture: ReplayFixture, handoff: ColdPressHostStart) { self.fixture = fixture; self.handoff = handoff }
+  func didReceive(_ response: UNNotificationResponse, completionHandler: @escaping () -> Void) -> Bool {
+    // Test-only control disables capture to reproduce the 3b02148 transport,
+    // while keeping the same two-answer assertion (never a missing API).
+    if ProcessInfo.processInfo.environment["ACTION_REPLAY_BASELINE"] != "1" {
+      if Thread.isMainThread { MainActor.assumeIsolated { fixture.capture(response) } }
+      else { DispatchQueue.main.sync { MainActor.assumeIsolated { fixture.capture(response) } } }
+    }
+    handoff.request(requestId: response.notification.request.identifier, actionId: response.actionIdentifier)
+    return false
+  }
+}
+
+@MainActor
+final class PendingActionResponsesTests: XCTestCase {
+  func testMinimalCaptureAcceptsOnlySevenPairsAndValidDecisionData() throws {
+    for (category, actions) in answerActions {
+      for action in actions {
+        let captured = PendingActionResponse(makeResponse(requestId: "valid", actionId: action, categoryId: category,
+          data: ["kind": "decision.created", "decisionId": "d_1", "token": "sensitive-fixture", "body": "private-text"]))
+        XCTAssertNotNil(captured)
+        let json = String(data: try JSONSerialization.data(withJSONObject: captured!.asRecord), encoding: .utf8)!
+        XCTAssertFalse(json.contains("sensitive-fixture"))
+        XCTAssertFalse(json.contains("private-text"))
+      }
+    }
+    for invalid in ["", "not an id", "é", "d_1\n", String(repeating: "a", count: 129)] {
+      XCTAssertNil(PendingActionResponse(makeResponse(requestId: "invalid", data: ["kind": "decision.created", "decisionId": invalid])))
+    }
+    XCTAssertNil(PendingActionResponse(makeResponse(requestId: "")))
+    XCTAssertNil(PendingActionResponse(makeResponse(requestId: "default", actionId: UNNotificationDefaultActionIdentifier)))
+    XCTAssertNil(PendingActionResponse(makeResponse(requestId: "mismatch", actionId: "option-3", categoryId: "decision-choice-2")))
+    XCTAssertNil(PendingActionResponse(makeResponse(requestId: "receipt", data: ["kind": "agent.stale", "decisionId": "d_1"])))
+  }
+
+  func testDuplicateBookkeepingIsBoundedToSixtyFourAcceptedKeys() {
+    let f = ReplayFixture()
+    for i in 0..<65 {
+      f.capture(makeResponse(requestId: "history-\(i)"))
+      let batch = f.buffer.subscribe(owner: "one", available: { _ in })
+      f.buffer.accept(generation: batch["generation"] as! String, sequences: f.sequences(batch))
+    }
+    XCTAssertFalse(f.buffer.isAccepted(PendingActionResponse(makeResponse(requestId: "history-0"))!))
+    XCTAssertTrue(f.buffer.isAccepted(PendingActionResponse(makeResponse(requestId: "history-1"))!))
+  }
+
+  func testBoundedFIFOCoalescesPinsAndRejectsStaleAcknowledgments() {
+    let f = ReplayFixture()
+    for i in 0..<33 { f.capture(makeResponse(requestId: "bound-\(i)")) }
+    XCTAssertEqual(f.overflow, 1)
+    let first = f.buffer.subscribe(owner: "old", available: { _ in })
+    XCTAssertEqual(f.requests(first), (0..<32).map { "bound-\($0)" })
+    XCTAssertEqual(f.pinned.count, 32)
+    f.capture(makeResponse(requestId: "bound-0"))
+    let current = f.buffer.subscribe(owner: "new", available: { _ in })
+    f.buffer.accept(generation: first["generation"] as! String, sequences: f.sequences(first))
+    f.buffer.detach(owner: "old")
+    let generation = current["generation"] as! String
+    XCTAssertEqual(f.requests(f.buffer.read(generation: generation)!).count, 32)
+    f.buffer.accept(generation: generation, sequences: f.sequences(current))
+    XCTAssertTrue(f.requests(f.buffer.read(generation: generation)!).isEmpty)
+    XCTAssertTrue(f.pinned.isEmpty)
+  }
+
+  func testExpiredStateSurvivesUnacceptedReplayAndFinishedCopiesAreDiscarded() {
+    let f = ReplayFixture()
+    f.capture(makeResponse(requestId: "expired-copy"))
+    f.capture(makeResponse(requestId: "finished-copy"))
+    for (id, _) in f.windows {
+      f.windows[id] = ReplayWindow(id: id, state: id.hasPrefix("expired") ? "expired" : "finished")
+    }
+    let batch = f.buffer.subscribe(owner: "one", available: { _ in })
+    XCTAssertEqual(f.requests(batch), ["expired-copy"])
+    let item = (batch["responses"] as! [[String: Any]])[0]
+    XCTAssertEqual((item["window"] as! [String: Any])["state"] as? String, "expired")
+    XCTAssertEqual(f.pinned.count, 1)
+    XCTAssertEqual(f.begins, 2)
+  }
+
+  func testAcceptedDuplicateDoesNotBeginAnOrphanWindowAfterWindowPruning() {
+    let f = ReplayFixture()
+    for i in 0..<40 {
+      f.capture(makeResponse(requestId: "completed-\(i)"))
+      let batch = f.buffer.subscribe(owner: "one", available: { _ in })
+      f.buffer.accept(generation: batch["generation"] as! String, sequences: f.sequences(batch))
+    }
+    f.windows.removeAll() // Terminal windows pruned; accepted keys still fit in 64.
+    f.capture(makeResponse(requestId: "completed-0"))
+    XCTAssertEqual(f.begins, 40, "an accepted duplicate must not create an unowned task")
+  }
+
+  func testSubscriptionWakeupsAndDetachKeepUnacceptedRecordsForReload() {
+    let f = ReplayFixture()
+    var wakes: [String] = []
+    let batch = f.buffer.subscribe(owner: "old", available: { wakes.append($0) })
+    f.capture(makeResponse(requestId: "late-arrival"))
+    XCTAssertEqual(wakes, [batch["generation"] as! String])
+    f.buffer.detach(generation: batch["generation"] as! String)
+    f.capture(makeResponse(requestId: "after-detach"))
+    XCTAssertEqual(wakes.count, 1)
+    let reload = f.buffer.subscribe(owner: "new", available: { _ in })
+    XCTAssertEqual(f.requests(reload), ["late-arrival", "after-detach"])
+  }
+}
+
+extension ColdPressHostStartTests {
+  func testLateRecordedBQueuesAfterEmitterRegistrationAndBothAnswersSurvive() {
+    let first = "late-a"
+    let second = "late-b"
+    let host = FakeHost()
+    let fixture = ReplayFixture()
+    let beforeRequest = BlockingDelegate(requestId: second)
+    add(beforeRequest)
+    add(CapturingDelegate(fixture, handoff: ColdPressHostStart(hooks: host.hooks())))
+    added.append(host.emitter)
+    let delivered = expectation(description: "B queued after registration")
+    host.beforeStart = {
+      // A's real check has decided to start, but the emitter does not exist.
+      DispatchQueue.global().async {
+        deliver(makeResponse(requestId: second, actionId: "reject"))
+        delivered.fulfill()
+      }
+      XCTAssertEqual(beforeRequest.entered.wait(timeout: .now() + 3), .success)
+    }
+    host.onStart = { beforeRequest.release.signal() }
+    deliver(makeResponse(requestId: first))
+    wait(for: [delivered], timeout: 3)
+    XCTAssertEqual(host.starts, 1)
+    XCTAssertEqual(host.emitter.count(requestId: first), 1)
+    XCTAssertEqual(host.emitter.count(requestId: second), 0)
+    XCTAssertTrue(isQueuedInNotificationCenter(requestId: second, actionId: "reject"))
+    let replay = fixture.buffer.subscribe(owner: "js", available: { _ in })
+    let owned = Set(fixture.requests(replay) + [host.emitter.lastRequestId!])
+    XCTAssertEqual(owned, Set([first, second]), "both keys must reach the same JS handler")
+  }
+
+  func testNestedBThenAOverwriteLastResponseButBothAnswersSurvive() {
+    let first = "nested-a"
+    let second = "nested-b"
+    let host = FakeHost()
+    let fixture = ReplayFixture()
+    // Synchronous nested B is queued before the outer A callback completes.
+    final class NestingDelegate: NotificationDelegate {
+      let a: String; let b: String
+      init(_ a: String, _ b: String) { self.a = a; self.b = b }
+      func didReceive(_ response: UNNotificationResponse, completionHandler: @escaping () -> Void) -> Bool {
+        if response.notification.request.identifier == a { deliver(makeResponse(requestId: b, actionId: "reject")) }
+        return false
+      }
+    }
+    add(NestingDelegate(first, second))
+    add(CapturingDelegate(fixture, handoff: ColdPressHostStart(hooks: host.hooks())))
+    added.append(host.emitter)
+    deliver(makeResponse(requestId: first))
+    waitForStart(host)
+    XCTAssertEqual(host.starts, 1)
+    XCTAssertEqual(host.emitter.count(requestId: first), 1)
+    XCTAssertEqual(host.emitter.count(requestId: second), 1)
+    XCTAssertEqual(host.emitter.lastRequestId, first, "B was overwritten before JS subscribed")
+    let replay = fixture.buffer.subscribe(owner: "js", available: { _ in })
+    let owned = Set(fixture.requests(replay) + [host.emitter.lastRequestId!])
+    XCTAssertEqual(owned, Set([first, second]), "lastResponse alone loses B")
   }
 }

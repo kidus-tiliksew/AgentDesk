@@ -3,7 +3,10 @@ import type {
   NativeWindowState,
   NotificationActionBackgroundModule,
 } from "../modules/notification-action-background";
-import { createActionWindows } from "../src/notification-action-background";
+import {
+  createActionWindows,
+  startActionResponseReplay,
+} from "../src/notification-action-background";
 import type { ActionRequest } from "../src/notification-actions";
 import { decision } from "./data";
 import * as fakes from "./fakes";
@@ -72,6 +75,68 @@ function fakeNative() {
     },
   };
   return native;
+}
+
+// Controlled bridge trace: records stand for capture in the native delegate,
+// not Expo delivery. The Expo listener/lastResponse remain independent.
+function fakeReplayNative() {
+  const native = fakeNative();
+  const pending = new Map<string, { sequence: string; response: unknown; window: NativeWindow }>();
+  const wakes = new Set<(event: { id: string; generation: string }) => void>();
+  let generation = 0;
+  let sequence = 0;
+  const batch = () => ({ generation: String(generation), responses: [...pending.values()] });
+  const bridge = {
+    ...native,
+    snapshot: batch,
+    wake: (eventGeneration = String(generation)) => {
+      for (const wake of wakes) wake({ id: "", generation: eventGeneration });
+    },
+    capture(response: ReturnType<typeof actionResponse>, decisionId = "d_1") {
+      Object.assign(response.notification.request.content, {
+        data: {
+          kind: "decision.created",
+          eventId: "e_1",
+          decisionId,
+        },
+      });
+      const window = native.delegateBegan(
+        response.notification.request.identifier,
+        response.actionIdentifier,
+      );
+      sequence += 1;
+      pending.set(String(sequence), { sequence: String(sequence), response, window });
+      for (const wake of wakes) wake({ id: "", generation: String(generation) });
+    },
+    addListener(event: string, listener: (event: { id: string; generation: string }) => void) {
+      if (event === "onExpire") {
+        return native.addListener("onExpire", ({ id }) => listener({ id, generation: "" }));
+      }
+      wakes.add(listener);
+      return {
+        remove: () => {
+          wakes.delete(listener);
+        },
+      };
+    },
+    subscribeResponses: jest.fn(async () => {
+      generation += 1;
+      return batch();
+    }),
+    readResponses: jest.fn(async (_generation: string) => batch()),
+    acceptResponses: jest.fn(async (_generation: string, sequences: string[]) => {
+      for (const id of sequences) pending.delete(id);
+    }),
+    detachResponses: jest.fn(async (_generation: string) => undefined),
+    adoptReplayWindow: jest.fn(
+      async (id: string) =>
+        [...native.windows.values()].find((window) => window.id === id) ?? {
+          id,
+          state: "expired" as const,
+        },
+    ),
+  };
+  return bridge;
 }
 
 const request: ActionRequest = {
@@ -474,6 +539,70 @@ describe("on iOS", () => {
   });
 });
 
+describe("deterministic overlap bridge traces", () => {
+  test("held B queues after emitter registration and still reaches the same answer handler", async () => {
+    const native = fakeReplayNative();
+    mockNativeModule.current = native;
+    clerkSingleton.created = coldClerk("sess_a");
+    const a = actionResponse({ requestId: "held-a", actionId: "approve" });
+    const b = actionResponse({ requestId: "held-b", actionId: "reject" });
+    // A queues before the emitter registers and becomes its launch response.
+    native.capture(a, "d_a");
+    push.lastResponse = a;
+    await startApp("ios", async () => {
+      await settle();
+      expect(mockConvex.calls.map((call) => call.args)).toEqual([
+        { decisionId: "d_a", action: "approve" },
+      ]);
+      // B's old delegate snapshot excludes the emitter. It reaches our
+      // delegate only after A answered, then queues with no Expo JS event.
+      native.capture(b, "d_b");
+      await settle();
+      expect(mockConvex.calls.map((call) => call.args)).toEqual([
+        { decisionId: "d_a", action: "approve" },
+        { decisionId: "d_b", action: "reject" },
+      ]);
+      // A later Expo delivery joins the same registry, with no second send.
+      tap(b);
+      tap(a);
+      await settle();
+      expect(mockConvex.calls).toHaveLength(2);
+      expect(push.dismissNotificationAsync).toHaveBeenCalledTimes(2);
+      expect(push.scheduleNotificationAsync).not.toHaveBeenCalled();
+      expect(native.finish).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  test("nested B then A replay before listener install preserves both despite lastResponse overwrite", async () => {
+    const native = fakeReplayNative();
+    mockNativeModule.current = native;
+    clerkSingleton.created = coldClerk("sess_a");
+    const a = actionResponse({ requestId: "nested-a", actionId: "approve" });
+    const b = actionResponse({ requestId: "nested-b", actionId: "reject" });
+    native.capture(b, "d_b");
+    native.capture(a, "d_a");
+    // Emitter replay before JS subscribes emits neither event to JS. Its
+    // single lastResponse was B and is now overwritten by A.
+    push.lastResponse = b;
+    push.lastResponse = a;
+    await startApp("ios", async () => {
+      await settle();
+      expect(mockConvex.calls.map((call) => call.args)).toEqual(
+        expect.arrayContaining([
+          { decisionId: "d_a", action: "approve" },
+          { decisionId: "d_b", action: "reject" },
+        ]),
+      );
+      tap(a);
+      tap(b);
+      await settle();
+      expect(mockConvex.calls).toHaveLength(2);
+      expect(push.dismissNotificationAsync).toHaveBeenCalledTimes(2);
+      expect(native.finish).toHaveBeenCalledTimes(2);
+    });
+  });
+});
+
 describe("on Android", () => {
   test("defines and registers the notification task and never loads the iOS module", async () => {
     await startApp("android", async () => {
@@ -562,4 +691,204 @@ describe("on Android", () => {
       });
     });
   });
+});
+
+describe("the serial replay consumer", () => {
+  test("arrivals during subscribe and a read are not lost, and one network result never blocks another owner", async () => {
+    const native = fakeReplayNative();
+    const subscribing = deferred<undefined>();
+    const originalSubscribe = native.subscribeResponses.getMockImplementation();
+    if (!originalSubscribe) throw new Error("Missing fixture implementation");
+    native.subscribeResponses.mockImplementationOnce(async () => {
+      await subscribing.promise;
+      return originalSubscribe();
+    });
+    const pendingNetwork = deferred<void>();
+    const handle = jest.fn(() => pendingNetwork.promise);
+    const stop = startActionResponseReplay(native, handle, jest.fn());
+    native.capture(actionResponse({ requestId: "before-subscribe" }));
+    subscribing.resolve(undefined);
+    await settle();
+    expect(handle).toHaveBeenCalledTimes(1);
+    const reading = deferred<undefined>();
+    native.readResponses.mockImplementationOnce(async () => {
+      const snapshot = native.snapshot();
+      await reading.promise;
+      return snapshot;
+    });
+    native.wake(); // An empty read is now in flight.
+    native.capture(actionResponse({ requestId: "during-read" }));
+    reading.resolve(undefined);
+    await settle();
+    expect(handle).toHaveBeenCalledTimes(2);
+    expect(native.acceptResponses).toHaveBeenCalledTimes(2);
+    stop();
+    pendingNetwork.resolve(undefined);
+  });
+
+  test("a reentrant wake during acceptance is drained and stale generations are ignored", async () => {
+    const native = fakeReplayNative();
+    native.capture(actionResponse({ requestId: "reentrant-a" }));
+    const originalAccept = native.acceptResponses.getMockImplementation();
+    if (!originalAccept) throw new Error("Missing fixture implementation");
+    native.acceptResponses.mockImplementationOnce(async (generation, ids) => {
+      await originalAccept(generation, ids);
+      native.capture(actionResponse({ requestId: "reentrant-b" }));
+    });
+    const handle = jest.fn(async () => undefined);
+    const stop = startActionResponseReplay(native, handle, jest.fn());
+    await settle();
+    expect(handle).toHaveBeenCalledTimes(2);
+    native.readResponses.mockClear();
+    native.wake("stale");
+    await settle();
+    expect(native.readResponses).not.toHaveBeenCalled();
+    stop();
+  });
+
+  test("teardown during subscribe detaches only its eventual generation without accepting pending work", async () => {
+    const native = fakeReplayNative();
+    const gate = deferred<undefined>();
+    const original = native.subscribeResponses.getMockImplementation();
+    if (!original) throw new Error("Missing fixture implementation");
+    native.subscribeResponses.mockImplementationOnce(async () => {
+      await gate.promise;
+      return original();
+    });
+    const handle = jest.fn(async () => undefined);
+    const stop = startActionResponseReplay(native, handle, jest.fn());
+    stop();
+    native.capture(actionResponse());
+    gate.resolve(undefined);
+    await settle();
+    expect(handle).not.toHaveBeenCalled();
+    expect(native.acceptResponses).not.toHaveBeenCalled();
+    expect(native.detachResponses).toHaveBeenCalledWith("1");
+  });
+
+  test("bridge errors stop instead of retrying endlessly and do not log payload data", async () => {
+    const native = fakeReplayNative();
+    const warn = jest.fn();
+    const handle = jest.fn(async () => undefined);
+    native.readResponses.mockRejectedValueOnce(new Error("secret test payload"));
+    startActionResponseReplay(native, handle, warn);
+    await settle();
+    native.wake();
+    await settle();
+    expect(native.readResponses).toHaveBeenCalledTimes(1);
+    expect(native.detachResponses).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("secret test payload");
+  });
+
+  test("failed listener setup and subscription leave ordinary Expo startup usable", async () => {
+    const native = fakeReplayNative();
+    const warn = jest.fn();
+    const broken = {
+      ...native,
+      addListener: () => {
+        throw new Error("fixture");
+      },
+    };
+    expect(() => startActionResponseReplay(broken, jest.fn(), warn)).not.toThrow();
+    native.subscribeResponses.mockRejectedValueOnce(new Error("fixture"));
+    startActionResponseReplay(native, jest.fn(), warn);
+    await settle();
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(native.readResponses).not.toHaveBeenCalled();
+  });
+});
+
+describe("replay window safety and receiver transitions", () => {
+  test.each(["expired", "finished"] as const)(
+    "a %s replay never begins or revives a task",
+    async (state) => {
+      const native = fakeReplayNative();
+      const response = actionResponse({ requestId: `replay-${state}` });
+      native.capture(response);
+      for (const window of native.windows.values()) window.state = state;
+      mockNativeModule.current = native;
+      clerkSingleton.created = coldClerk("sess_a");
+      await startApp("ios", async () => {
+        await settle();
+        expect(mockConvex.calls).toHaveLength(0);
+        expect(native.begin).not.toHaveBeenCalled();
+        expect(push.scheduleNotificationAsync).toHaveBeenCalledTimes(state === "expired" ? 1 : 0);
+      });
+    },
+  );
+
+  test("expiry during replay adoption cannot fall back to an unprotected send", async () => {
+    const native = fakeReplayNative();
+    native.capture(actionResponse());
+    native.adoptReplayWindow.mockRejectedValueOnce(new Error("bridge unavailable"));
+    mockNativeModule.current = native;
+    clerkSingleton.created = coldClerk("sess_a");
+    await startApp("ios", async () => {
+      await settle();
+      expect(mockConvex.calls).toHaveLength(0);
+      expect(push.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+      expect(native.begin).not.toHaveBeenCalled();
+    });
+  });
+
+  test("denied background time retains the existing unprotected answer behavior", async () => {
+    const native = fakeReplayNative();
+    native.capture(actionResponse());
+    for (const window of native.windows.values()) window.state = "unavailable";
+    mockNativeModule.current = native;
+    clerkSingleton.created = coldClerk("sess_a");
+    await startApp("ios", async () => {
+      await settle();
+      expect(mockConvex.calls).toHaveLength(1);
+      expect(native.begin).not.toHaveBeenCalled();
+    });
+  });
+
+  test("repeated reads, consumer reconnection and delayed Expo replay share the same owner", async () => {
+    const native = fakeReplayNative();
+    const response = actionResponse();
+    native.capture(response);
+    native.acceptResponses.mockImplementationOnce(async () => undefined); // Same batch read twice.
+    mockNativeModule.current = native;
+    clerkSingleton.created = coldClerk("sess_a");
+    await startApp("ios", async () => {
+      const task = require("../src/notification-action-task");
+      await settle();
+      expect(mockConvex.calls).toHaveLength(1);
+      task.stopNotificationActionReplay();
+      // Reconnect the native consumer without replacing the process registry.
+      const existingListener = [...push.responseListeners][0];
+      if (!existingListener) throw new Error("Missing Expo listener");
+      const stopReconnected = startActionResponseReplay(
+        native,
+        async (value) => {
+          existingListener(value);
+        },
+        jest.fn(),
+      );
+      await settle();
+      expect(native.subscribeResponses).toHaveBeenCalledTimes(2);
+      // Normal Expo's late queued replay still calls that exact handler.
+      tap(response);
+      tap(response);
+      await settle();
+      expect(mockConvex.calls).toHaveLength(1);
+      expect(native.finish).toHaveBeenCalledTimes(1);
+      expect(push.dismissNotificationAsync).toHaveBeenCalledTimes(1);
+      expect(native.acceptResponses.mock.calls.length).toBeGreaterThanOrEqual(2);
+      stopReconnected();
+    });
+  });
+});
+
+test("an active expired window cannot revive when pre-adoption expiry history rolls over", async () => {
+  const native = fakeNative();
+  const began = native.delegateBegan("active", "approve");
+  const windows = createActionWindows(native, jest.fn());
+  const window = await windows({ ...request, requestId: "active" });
+  native.expire(began.id);
+  for (let index = 0; index < 80; index += 1) native.expire(`other-${index}`);
+  expect(window.expired()).toBe(true);
+  await window.finish();
+  windows.dispose();
 });

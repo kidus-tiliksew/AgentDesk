@@ -1,14 +1,17 @@
 import * as Notifications from "expo-notifications";
 import * as TaskManager from "expo-task-manager";
 import { Platform } from "react-native";
-import { loadNotificationActionBackground } from "../modules/notification-action-background";
+import {
+  loadNotificationActionBackground,
+  type NativeWindow,
+} from "../modules/notification-action-background";
 import { readConfig } from "./config";
 import {
   type AnswerClient,
   createAnswerSender,
   type HeadlessClerk,
 } from "./notification-action-auth";
-import { createActionWindows } from "./notification-action-background";
+import { createActionWindows, startActionResponseReplay } from "./notification-action-background";
 import {
   type ActionDeps,
   ANDROID_CHANNEL_ID,
@@ -72,8 +75,10 @@ function client(): AnswerClient {
   return new ConvexHttpClient(result.config.convexUrl);
 }
 
+const native = loadNotificationActionBackground();
+const windows = createActionWindows(native, warn);
 const deps: ActionDeps = {
-  window: createActionWindows(loadNotificationActionBackground(), warn),
+  window: windows,
   send: createAnswerSender({ clerk, client }),
   dismiss: (requestId) => Notifications.dismissNotificationAsync(requestId),
   notify: async (body, decisionId) => {
@@ -87,9 +92,16 @@ const deps: ActionDeps = {
 
 const registry = new ResponseRegistry();
 
-function handle(response: unknown): Promise<void> {
-  return handleNotificationResponse(response, registry, deps);
+function handle(response: unknown, window?: NativeWindow): Promise<void> {
+  return handleNotificationResponse(response, registry, deps, window);
 }
+
+export const stopNotificationActionReplay = startActionResponseReplay(native, handle, warn);
+const hot = (module as typeof module & { hot?: { dispose(callback: () => void): void } }).hot;
+hot?.dispose(() => {
+  stopNotificationActionReplay();
+  windows.dispose();
+});
 
 if (Platform.OS === "android") {
   TaskManager.defineTask(ACTION_TASK_NAME, ({ data }) => handle(data));

@@ -16,17 +16,39 @@ final class ActionResponseDelegate: NotificationDelegate, Sendable {
     let actionId = response.actionIdentifier
     if isAnswerAction(categoryId: request.content.categoryIdentifier, actionId: actionId) {
       let requestId = request.identifier
-      onMain {
-        _ = ActionWindows.shared.begin(requestId: requestId, actionId: actionId)
+      let needsStart = onMain {
+        let captured = PendingActionResponse(response)
+        // Accepted duplicates already have a JS owner. Its terminal window may
+        // have been pruned; never create an orphan task the registry will join.
+        if let captured, pendingActionResponses.isAccepted(captured) { return false }
+        let window = ActionWindows.shared.begin(requestId: requestId, actionId: actionId)
+        if let captured {
+          pendingActionResponses.capture(captured, windowId: window.id)
+        }
+        return true
       }
       // The host must not start inside this call. See ColdPressHostStart.
-      coldPressHostStart.request(requestId: requestId, actionId: actionId)
+      if needsStart { coldPressHostStart.request(requestId: requestId, actionId: actionId) }
     }
     return false
   }
 }
 
-/// Starts the React host once expo-notifications has queued every press seen.
+// The replay buffer and windows share the main actor. Only admitted records
+// pin windows, including terminal state, until JS accepts registry ownership.
+@MainActor
+let pendingActionResponses = PendingActionResponses(hooks: .init(
+  pin: { ActionWindows.shared.pin(id: $0) },
+  unpin: { ActionWindows.shared.unpin(id: $0) },
+  window: { id in
+    guard let window = ActionWindows.shared.existing(id: id) else { return nil }
+    return ReplayWindow(id: window.id, state: window.state.rawValue)
+  },
+  overflow: { NSLog("[notification actions] Replay capacity reached; normal Expo delivery remains active") }
+))
+
+/// Orders the host start against recorded presses; the mirror also covers
+/// arrivals after that decision and events emitted before JS subscribes.
 let coldPressHostStart = ColdPressHostStart(
   hooks: ColdPressHostStart.Hooks(
     hostRunning: { reactHostRunning() },

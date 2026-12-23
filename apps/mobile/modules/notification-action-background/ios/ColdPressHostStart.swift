@@ -42,8 +42,9 @@ import UserNotifications
 // `addDelegate`. This bounded wait gives no unconditional queue guarantee and
 // no exactly-once guarantee.
 
-/// Starts the React host for AgentDesk button presses after expo-notifications
-/// has queued every press seen in this process.
+/// Orders the initial Expo queue handoff before starting the React host.
+/// PendingActionResponses separately retains late and pre-JS-listener presses;
+/// this ordering alone does not ensure every press reaches JavaScript.
 final class ColdPressHostStart: @unchecked Sendable {
   struct Hooks: Sendable {
     /// Whether a React host already runs, so its emitter takes the press.
