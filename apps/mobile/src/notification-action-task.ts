@@ -1,6 +1,3 @@
-import { getClerkInstance } from "@clerk/expo";
-import { tokenCache } from "@clerk/expo/token-cache";
-import { ConvexHttpClient } from "convex/browser";
 import * as Notifications from "expo-notifications";
 import * as TaskManager from "expo-task-manager";
 import { Platform } from "react-native";
@@ -50,9 +47,15 @@ function clerk(): HeadlessClerk {
   if (!result.ok) {
     throw new Error("AgentDesk is not configured");
   }
+  // Keep the auth SDK (including its optional native integrations) out of
+  // listener installation. Resolve the same singleton only for a valid press,
+  // after its native background window has been adopted.
+  const { getClerkInstance } = require("@clerk/expo") as typeof import("@clerk/expo");
   try {
     return getClerkInstance() as unknown as HeadlessClerk;
   } catch {
+    const { tokenCache } =
+      require("@clerk/expo/token-cache") as typeof import("@clerk/expo/token-cache");
     return getClerkInstance({
       publishableKey: result.config.clerkPublishableKey,
       tokenCache,
@@ -65,6 +68,7 @@ function client(): AnswerClient {
   if (!result.ok) {
     throw new Error("AgentDesk is not configured");
   }
+  const { ConvexHttpClient } = require("convex/browser") as typeof import("convex/browser");
   return new ConvexHttpClient(result.config.convexUrl);
 }
 

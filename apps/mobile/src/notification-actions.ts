@@ -1,5 +1,5 @@
 import { type Decision, decisionSchema } from "@agentdesk/contract";
-import { formatAnswer } from "./decision-detail";
+import { formatAnswer } from "./format-answer";
 import { isRecordId } from "./notification-route";
 
 // component-mobile-app §Notifications, notification actions (req-mobile-app

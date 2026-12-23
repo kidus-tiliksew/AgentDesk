@@ -9,6 +9,21 @@ import { decision } from "./data";
 import * as fakes from "./fakes";
 import { clerkSingleton, DEFAULT_ACTION, deferred, push, tap, taskManager } from "./fakes";
 
+// These UI modules must never be evaluated by the headless action wiring.
+// A formatter re-export through a screen used to pull all of them in.
+jest.mock("../src/decision-detail", () => {
+  throw new Error("Notification actions loaded the decision screen");
+});
+jest.mock("../src/decision-outcome", () => {
+  throw new Error("Notification actions loaded outcome UI");
+});
+jest.mock("expo-router", () => {
+  throw new Error("Notification actions loaded Router UI");
+});
+jest.mock("react-native-markdown-display", () => {
+  throw new Error("Notification actions loaded Markdown UI");
+});
+
 // component-mobile-app §Notifications: the iOS background window and the
 // module-scope wiring that the entry module loads. The native module, the
 // Convex HTTP client, and Clerk's singleton are fakes. They check which
@@ -138,6 +153,16 @@ describe("the window adapter", () => {
 
 // --- The module-scope wiring the entry module loads ---
 
+const mockLoads: string[] = [];
+jest.mock("@clerk/expo", () => {
+  mockLoads.push("clerk");
+  return { getClerkInstance: require("./fakes").clerkSingleton.getClerkInstance };
+});
+jest.mock("@clerk/expo/token-cache", () => {
+  mockLoads.push("token cache");
+  return { tokenCache: {} };
+});
+
 type ClientCall = { url: string; name: string; args: unknown; auth: string | null };
 const mockConvex = {
   calls: [] as ClientCall[],
@@ -145,6 +170,7 @@ const mockConvex = {
     decision({ id: "d_1", state: "answered", answer: { kind: "approve" } }),
 };
 jest.mock("convex/browser", () => {
+  mockLoads.push("convex");
   const { getFunctionName } = require("convex/server");
   return {
     ConvexHttpClient: class {
@@ -239,6 +265,7 @@ async function startApp(platform: "ios" | "android", run: () => Promise<void>) {
 const TASK = "agentdesk-notification-action";
 
 beforeEach(() => {
+  mockLoads.length = 0;
   mockConvex.calls = [];
   mockConvex.result = async () =>
     decision({ id: "d_1", state: "answered", answer: { kind: "approve" } });
@@ -261,6 +288,7 @@ describe("on iOS", () => {
         "decision-choice-3",
       ]);
       expect(push.responseListeners.size).toBe(1);
+      expect(mockLoads).toEqual([]);
       expect(taskManager.defineTask).not.toHaveBeenCalled();
       expect(push.registerTaskAsync).not.toHaveBeenCalled();
     });
@@ -292,6 +320,10 @@ describe("on iOS", () => {
       expect(push.dismissNotificationAsync).toHaveBeenCalledWith("n_1");
       expect(push.scheduleNotificationAsync).not.toHaveBeenCalled();
       expect(native.finish).toHaveBeenCalledWith(began.id);
+      expect(mockLoads).toEqual(["clerk", "token cache", "convex"]);
+      expect(clerkSingleton.getClerkInstance.mock.invocationCallOrder[0]).toBeGreaterThan(
+        native.begin.mock.invocationCallOrder[0] ?? Infinity,
+      );
       expect(native.finish.mock.invocationCallOrder[0]).toBeGreaterThan(
         push.dismissNotificationAsync.mock.invocationCallOrder[0] ?? Infinity,
       );
@@ -329,6 +361,7 @@ describe("on iOS", () => {
         expect.objectContaining({ tokenCache: expect.anything() }),
       );
       expect(provided.load).toHaveBeenCalledTimes(1);
+      expect(mockLoads).toEqual(["clerk", "convex"]);
       expect(mockConvex.calls).toHaveLength(1);
     });
   });
@@ -342,6 +375,7 @@ describe("on iOS", () => {
       await settle();
 
       expect(native.begin).not.toHaveBeenCalled();
+      expect(mockLoads).toEqual([]);
       expect(clerkSingleton.getClerkInstance).not.toHaveBeenCalled();
       expect(mockConvex.calls).toEqual([]);
       expect(push.scheduleNotificationAsync).not.toHaveBeenCalled();

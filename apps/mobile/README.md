@@ -123,7 +123,11 @@ On the 2026-10-21 first run, the Mac's VPN supplied the DNS resolvers, the emula
 
 ## 5. Notification actions
 
-Pushed approve-or-reject decisions and single-choice decisions with two or three options carry buttons that answer without opening the app (`component-mobile-app` §Notifications). The app entry `index.ts` loads `src/notification-action-task.ts` before `expo-router/entry`. That module registers the categories `decision-approve-reject`, `decision-choice-2`, and `decision-choice-3` and installs the response listener. On Android it also defines the notification task.
+Pushed approve-or-reject decisions and single-choice decisions with two or three options carry buttons that answer without opening the app (`component-mobile-app` §Notifications). The app entry `index.ts` loads `src/notification-action-task.ts` before registering the screen root. That module installs the response listener and reads the launch response before registering the categories `decision-approve-reject`, `decision-choice-2`, and `decision-choice-3` one at a time (the native category manager performs a read-then-write). On Android it also defines the notification task.
+
+Release iOS retains `@expo/metro-runtime` (at the SDK 57 version) for the stock entry's native polyfills, then registers a lazy root using the same `renderRootComponent` helper as the pinned Expo Router entry. It evaluates Router's stock `App` from `expo-router/build/qualified-entry` only when a scene actually renders that root. The route context, Head provider, layouts, account gate, splash handling, and native host/scene reuse are retained; no timer or app-state event loads the UI during a no-scene launch. Debug, Android and web retain `expo-router/entry`. Both Router entry exports are internal SDK integration points: recheck them on an upgrade, and keep the entry and route regression tests. The action handler imports its answer formatter without screen dependencies and loads Clerk and the HTTP client only for a valid action, after adopting its background window.
+
+This defers JavaScript UI evaluation, not Expo's native module registration. Expo still eagerly constructs its linked native module definitions, including Router's link-preview views. Slow Swift protocol-conformance scans there can still consume the background window before JavaScript runs. Do not treat an import regression test or a quiet simulator timing as a guarantee against that timeout.
 
 Native configuration and its limits:
 
