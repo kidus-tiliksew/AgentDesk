@@ -342,12 +342,39 @@ export type StartupDeps = {
   warn(message: string): void;
 };
 
+// Registers the three categories one after another. expo-notifications
+// 57.0.22 on iOS keeps the category set in `CategoryManager`, an actor whose
+// `setCategory` suspends while it reads the system's set and only then
+// writes that set with its own category added. Overlapping calls each read
+// the set before any of them wrote it, so the last write keeps one category
+// and drops the rest. So each call starts only after the previous one
+// settled, and a failed call warns and does not stop the next one
+// (req-mobile-app AC-4.1).
+async function registerCategories(deps: StartupDeps): Promise<void> {
+  for (const category of ACTION_CATEGORIES) {
+    try {
+      await deps.setCategory(
+        category.id,
+        category.actions.map((action) => ({
+          identifier: action.id,
+          buttonTitle: action.title,
+          options: ACTION_OPTIONS,
+        })),
+      );
+    } catch (error) {
+      deps.warn(`Could not register notification category ${category.id} (${describe(error)})`);
+    }
+  }
+}
+
 // Registers the three categories, the Android task, and the response
 // listener. The listener and the launch response are read first and
 // synchronously, so a press delivered while the categories register is not
 // lost; the launch response is not cleared, so the root layout still reads a
-// body tap that launched the app. A failed registration warns and leaves the
-// app and device registration working. The returned promise never rejects.
+// body tap that launched the app. The categories register one at a time, and
+// the Android task registers alongside them. A failed registration warns and
+// leaves the app and device registration working. The returned promise never
+// rejects.
 export function initializeNotificationActions(deps: StartupDeps): Promise<void> {
   try {
     deps.addResponseListener((response) => {
@@ -360,30 +387,14 @@ export function initializeNotificationActions(deps: StartupDeps): Promise<void> 
   } catch (error) {
     deps.warn(`Could not listen for notification actions (${describe(error)})`);
   }
-  const categories = ACTION_CATEGORIES.map((category) =>
-    deps
-      .setCategory(
-        category.id,
-        category.actions.map((action) => ({
-          identifier: action.id,
-          buttonTitle: action.title,
-          options: ACTION_OPTIONS,
-        })),
-      )
-      .then(
-        () => undefined,
-        (error: unknown) => {
-          deps.warn(`Could not register notification category ${category.id} (${describe(error)})`);
-        },
-      ),
-  );
+  const categories = registerCategories(deps);
   const task =
     deps.platform === "android"
       ? deps.registerTask().catch((error: unknown) => {
           deps.warn(`Could not register the notification action task (${describe(error)})`);
         })
       : Promise.resolve();
-  return Promise.all([...categories, task]).then(() => undefined);
+  return Promise.all([categories, task]).then(() => undefined);
 }
 
 let startup: Promise<void> | null = null;

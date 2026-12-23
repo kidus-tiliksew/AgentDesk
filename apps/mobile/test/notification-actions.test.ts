@@ -286,9 +286,139 @@ describe("startup", () => {
 
     await expect(initializeNotificationActions(deps)).resolves.toBeUndefined();
     expect(deps.setCategory).toHaveBeenCalledTimes(3);
-    expect(deps.warn.mock.calls.map(([message]) => message)).toEqual([
+    // The task registers alongside the categories, so the two warnings can
+    // come in either order.
+    expect(deps.warn.mock.calls.map(([message]) => message).sort()).toEqual([
       "Could not register notification category decision-choice-2 (Error)",
       "Could not register the notification action task (Error)",
+    ]);
+  });
+
+  // A model of expo-notifications 57.0.22's iOS `CategoryManager` actor. Its
+  // `setCategory` reads the cached set, or on the first call suspends to read
+  // the system's set, and only then writes that set with its own category.
+  // An actor runs one call at a time only between suspension points, so
+  // overlapping calls each read before any of them writes.
+  function categoryManager() {
+    let system = new Set<string>();
+    let cache: Set<string> | null = null;
+    const load = async () => {
+      if (cache !== null) {
+        return cache;
+      }
+      // `UNUserNotificationCenter.notificationCategories()` reads the
+      // system's set and suspends before it returns that set.
+      const fresh = new Set(system);
+      await new Promise((resolve) => setImmediate(resolve));
+      cache = fresh;
+      return fresh;
+    };
+    return {
+      setCategory: async (id: string): Promise<unknown> => {
+        const current = await load();
+        const updated = new Set([...current].filter((item) => item !== id));
+        updated.add(id);
+        cache = updated;
+        system = updated;
+        return null;
+      },
+      registered: () => [...system].sort(),
+    };
+  }
+
+  test("the category manager model loses categories when calls overlap", async () => {
+    const manager = categoryManager();
+    await Promise.all(ACTION_CATEGORIES.map((category) => manager.setCategory(category.id)));
+
+    expect(manager.registered()).toEqual(["decision-choice-3"]);
+  });
+
+  test("every category survives the category manager's read-then-write", async () => {
+    const manager = categoryManager();
+    const { deps } = startupDeps({ setCategory: manager.setCategory });
+    await initializeNotificationActions(deps);
+
+    expect(manager.registered()).toEqual([
+      "decision-approve-reject",
+      "decision-choice-2",
+      "decision-choice-3",
+    ]);
+    expect(deps.warn).not.toHaveBeenCalled();
+  });
+
+  test("each category registers only after the previous one settled", async () => {
+    const calls = ACTION_CATEGORIES.map(() => deferred<null>());
+    let next = 0;
+    const { deps } = startupDeps({
+      setCategory: jest.fn(() => {
+        const call = calls[next];
+        next += 1;
+        if (call === undefined) {
+          throw new Error("unexpected category call");
+        }
+        return call.promise;
+      }),
+    });
+    let done = false;
+    void initializeNotificationActions(deps).then(() => {
+      done = true;
+    });
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+    await settle();
+    expect(deps.setCategory.mock.calls.map(([id]) => id)).toEqual(["decision-approve-reject"]);
+    calls[0]?.resolve(null);
+    await settle();
+    expect(deps.setCategory.mock.calls.map(([id]) => id)).toEqual([
+      "decision-approve-reject",
+      "decision-choice-2",
+    ]);
+    calls[1]?.reject(new Error("native failure"));
+    await settle();
+    expect(deps.setCategory.mock.calls.map(([id]) => id)).toEqual([
+      "decision-approve-reject",
+      "decision-choice-2",
+      "decision-choice-3",
+    ]);
+    expect(done).toBe(false);
+    calls[2]?.resolve(null);
+    await settle();
+    expect(done).toBe(true);
+  });
+
+  test("a failed or throwing category registration does not stop the next one", async () => {
+    const manager = categoryManager();
+    const { deps } = startupDeps({
+      setCategory: jest.fn(async (id: string) => {
+        if (id === "decision-approve-reject") {
+          throw new Error("native failure");
+        }
+        return manager.setCategory(id);
+      }),
+    });
+
+    await expect(initializeNotificationActions(deps)).resolves.toBeUndefined();
+    expect(manager.registered()).toEqual(["decision-choice-2", "decision-choice-3"]);
+    expect(deps.warn.mock.calls.map(([message]) => message)).toEqual([
+      "Could not register notification category decision-approve-reject (Error)",
+    ]);
+  });
+
+  test("a category call that throws synchronously warns and the rest still register", async () => {
+    const manager = categoryManager();
+    const { deps } = startupDeps({
+      setCategory: jest.fn((id: string) => {
+        if (id === "decision-choice-2") {
+          throw new Error("bridge failure");
+        }
+        return manager.setCategory(id);
+      }),
+    });
+
+    await expect(initializeNotificationActions(deps)).resolves.toBeUndefined();
+    expect(manager.registered()).toEqual(["decision-approve-reject", "decision-choice-3"]);
+    expect(deps.warn.mock.calls.map(([message]) => message)).toEqual([
+      "Could not register notification category decision-choice-2 (Error)",
     ]);
   });
 
