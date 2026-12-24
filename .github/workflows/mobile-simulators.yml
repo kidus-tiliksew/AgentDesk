@@ -63,7 +63,7 @@ jobs:
         # job's own limit leaves time to upload the evidence of a run that this
         # one stops.
         timeout-minutes: 300
-        run: apps/mobile/e2e/run android rules
+        run: apps/mobile/e2e/run android keys
         env:
           CLERK_E2E_SECRET_KEY: ${{ secrets.CLERK_E2E_SECRET_KEY }}
 
@@ -115,7 +115,7 @@ jobs:
 
       - name: Run the suite
         timeout-minutes: 300
-        run: apps/mobile/e2e/run ios rules answers
+        run: apps/mobile/e2e/run ios keys
         env:
           CLERK_E2E_SECRET_KEY: ${{ secrets.CLERK_E2E_SECRET_KEY }}
 
