@@ -1,9 +1,8 @@
-# Moves one time row, FIELD, to HOUR:00. Android's dialog takes the hour as text.
+# Moves one time row, FIELD, to HOUR:00. The row must be on the screen. Android's dialog takes the hour as text.
 # On iOS each tap on the wheel's next row moves it by one hour, so DOWN and UP
 # count the taps and PERIOD says whether AM and PM change places.
 appId: sh.kidus.agentdesk
 ---
-- scrollUntilVisible: { element: "${FIELD}.*", direction: DOWN, centerElement: true }
 - tapOn: "${FIELD}.*"
 - runFlow:
     when: { platform: Android }

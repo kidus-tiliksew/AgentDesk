@@ -25,6 +25,8 @@ export type Bridge = {
   failure: () => unknown;
   // The steps that the flow file never called.
   missed: () => string[];
+  // Ends the steps, and waits for one that is still at work, so that it cannot
+  // act during the cleanup or the next attempt.
   stop: () => Promise<void>;
 };
 
@@ -44,15 +46,19 @@ async function readValue(request: IncomingMessage): Promise<string> {
 
 export async function openBridge(
   steps: Steps,
-  options: { signal: AbortSignal; timeoutMs?: number },
+  options: { signal: AbortSignal; timeoutMs?: number; stopMs?: number },
 ): Promise<Bridge> {
-  const { timeoutMs = TIMEOUTS.step } = options;
+  // A step that ignores its signal ends with the command it runs, so the longest
+  // command is the longest wait.
+  const { timeoutMs = TIMEOUTS.step, stopMs = TIMEOUTS.step } = options;
   const token = randomBytes(24).toString("hex");
   const expected = Buffer.from(`Bearer ${token}`);
   const closed = new AbortController();
   const stopped = AbortSignal.any([options.signal, closed.signal]);
   // A step runs once. A repeated request gets the first one's result.
   const results = new Map<string, Promise<Record<string, string>>>();
+  // The steps' own work, which can outlast the wait for it.
+  const running = new Set<Promise<unknown>>();
   let failure: unknown = null;
 
   const runStep = async (name: string, step: Step, value: string) => {
@@ -72,7 +78,11 @@ export async function openBridge(
       signal.addEventListener("abort", stop, { once: true });
     });
     try {
-      return (await Promise.race([step(value, signal), late])) ?? {};
+      const work = Promise.resolve(step(value, signal));
+      running.add(work);
+      const done = () => running.delete(work);
+      work.then(done, done);
+      return (await Promise.race([work, late])) ?? {};
     } catch (error) {
       failure ??= error;
       throw error;
@@ -122,6 +132,12 @@ export async function openBridge(
     missed: () => Object.keys(steps).filter((name) => !results.has(name)),
     async stop() {
       closed.abort();
+      let timer: NodeJS.Timeout | undefined;
+      const limit = new Promise<void>((settle) => {
+        timer = setTimeout(settle, stopMs);
+      });
+      await Promise.race([Promise.allSettled([...running]), limit]);
+      clearTimeout(timer);
       server.closeAllConnections();
       await new Promise<void>((settle) => {
         server.close(() => settle());

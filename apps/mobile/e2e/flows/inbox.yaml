@@ -85,7 +85,8 @@ appId: sh.kidus.agentdesk
 - scrollUntilVisible: { element: "Decision: Rotate the signing key.*", direction: UP }
 - tapOn: "Decision: Rotate the signing key.*"
 - extendedWaitUntil: { visible: "Add note", timeout: 15000, label: "inbox: open a decision" }
-- runFlow: steps/back-to-inbox.yaml
+- runFlow: steps/go-back.yaml
+- extendedWaitUntil: { visible: "Reject: Rotate the signing key.*", timeout: 15000 }
 - runScript: { file: steps/tell.js, env: { STEP: "clear" } }
 - extendedWaitUntil: { visible: "All caught up", timeout: 5000, label: "inbox: everything settles" }
 

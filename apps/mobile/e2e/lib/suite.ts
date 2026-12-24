@@ -112,7 +112,10 @@ async function attempt(flow: FlowName, id: string, tools: SuiteTools): Promise<u
   let secretShown = false;
   const context = {
     agent,
-    backend,
+    backend: {
+      ...backend,
+      call: (name: string, args?: Record<string, string>) => backend.call(name, args, signal),
+    },
     phone,
     email,
     machine: `e2e-${id}`,
@@ -156,6 +159,8 @@ async function attempt(flow: FlowName, id: string, tools: SuiteTools): Promise<u
     // A step's own error says more than the flow file that stopped because of it.
     return bridge?.failure() ?? error;
   } finally {
+    // The agent's requests end with the attempt, and then its steps do.
+    halves.abort();
     await bridge?.stop();
     backend.setOnline(true);
   }

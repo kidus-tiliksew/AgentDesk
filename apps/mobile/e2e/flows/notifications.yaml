@@ -19,8 +19,8 @@ appId: sh.kidus.agentdesk
 - runFlow:
     file: steps/set-time.yaml
     env: { FIELD: "Quiet hours end", HOUR: "22", DOWN: "3", UP: "0", PERIOD: "yes" }
-- scrollUntilVisible: { element: "Stale threshold in minutes.*|30", direction: DOWN, centerElement: true }
-- tapOn: "Stale threshold in minutes.*|30"
+- scrollUntilVisible: { element: "Stale threshold in minutes.*|30", direction: DOWN }
+- tapOn: { text: "Stale threshold in minutes.*|30", point: "85%,50%" }
 - eraseText: 3
 - inputText: "4"
 - runFlow: steps/leave-number.yaml
@@ -30,24 +30,28 @@ appId: sh.kidus.agentdesk
 - takeScreenshot: refused-settings
 
 # Every field gets another value.
+- scrollUntilVisible: { element: "Quiet hours start.*", direction: UP }
 - runFlow:
     file: steps/set-time.yaml
     env: { FIELD: "Quiet hours start", HOUR: "21", DOWN: "0", UP: "1", PERIOD: "no" }
 - extendedWaitUntil: { notVisible: "Quiet hours must start and end at different times.", timeout: 10000 }
 - tapOn: { text: "Urgent decisions still push", rightOf: "Urgent decisions still push" }
 - extendedWaitUntil: { visible: "Urgent decisions go to the digest during quiet hours, like everything else.", timeout: 10000 }
+- scrollUntilVisible: { element: "Digest time.*", direction: DOWN }
 - runFlow:
     file: steps/set-time.yaml
     env: { FIELD: "Digest time", HOUR: "08", DOWN: "0", UP: "1", PERIOD: "no" }
-- scrollUntilVisible: { element: "Stale threshold in minutes.*|4", direction: DOWN, centerElement: true }
-- tapOn: "Stale threshold in minutes.*|4"
+- scrollUntilVisible: { element: "Stale threshold in minutes.*|4", direction: DOWN }
+- tapOn: { text: "Stale threshold in minutes.*|4", point: "85%,50%" }
 - eraseText: 3
 - inputText: "45"
 - runFlow: steps/leave-number.yaml
 
 # The time zone sheet: no match, a match, no change, no such zone, and a zone.
-- scrollUntilVisible: { element: "Time zone, .*", direction: DOWN, centerElement: true }
+- scrollUntilVisible: { element: "Time zone, .*", direction: DOWN }
+# The first zone is this machine's own, so the check of Cancel compares with it.
 - copyTextFrom: "Time zone, .*"
+- evalScript: ${output.zone = maestro.copiedText.replace(/[+]/g, "\\+")}
 - tapOn: "Time zone, .*"
 - extendedWaitUntil: { visible: "Search time zones.*|Search, for example Berlin", timeout: 10000 }
 - tapOn: "Search time zones.*|Search, for example Berlin"
@@ -55,10 +59,10 @@ appId: sh.kidus.agentdesk
 - extendedWaitUntil: { visible: "No matching time zones.", timeout: 10000, label: "time zone: no match" }
 - eraseText: 10
 - inputText: "berlin"
-- extendedWaitUntil: { visible: "Time zone: Europe/Berlin", timeout: 10000, label: "time zone: search" }
+- extendedWaitUntil: { visible: "Time zone: Europe/Berlin.*", timeout: 10000, label: "time zone: search" }
 - tapOn: "Cancel"
-- extendedWaitUntil: { notVisible: "Time zone: Europe/Berlin", timeout: 10000 }
-- assertNotVisible: { text: "Time zone, Europe/Berlin", label: "time zone: cancel" }
+- extendedWaitUntil: { notVisible: "Time zone: Europe/Berlin.*", timeout: 10000 }
+- assertVisible: { text: "${output.zone}", label: "time zone: cancel" }
 - tapOn: "Time zone, .*"
 - extendedWaitUntil: { visible: "Time zone: UTC.*", timeout: 10000 }
 - scrollUntilVisible: { element: "Use time zone", direction: DOWN, timeout: 90000, speed: 90 }
@@ -74,10 +78,16 @@ appId: sh.kidus.agentdesk
 - tapOn: "Time zone, America/Bogota"
 - tapOn: "Search time zones.*|Search, for example Berlin"
 - inputText: "berlin"
-- tapOn: "Time zone: Europe/Berlin"
+- tapOn: "Time zone: Europe/Berlin.*"
 - extendedWaitUntil: { visible: "Time zone, Europe/Berlin", timeout: 10000, label: "time zone: choose a zone" }
 
-# Leaving asks first, and then everything is saved.
+# Leaving asks first, and then everything is saved. The search can leave the
+# keyboard open on Android, where the first Back only closes it.
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - hideKeyboard
+- takeScreenshot: edited-settings
 - runFlow: steps/go-back.yaml
 - extendedWaitUntil: { visible: "(?i)keep editing", timeout: 10000 }
 - tapOn: "(?i)keep editing"
@@ -97,7 +107,7 @@ appId: sh.kidus.agentdesk
 - scrollUntilVisible: { element: "Time zone, Europe/Berlin", direction: DOWN, label: "notifications: save" }
 
 # A dropped edit leaves the saved value.
-- tapOn: "Stale threshold in minutes.*|45"
+- tapOn: { text: "Stale threshold in minutes.*|45", point: "85%,50%" }
 - eraseText: 3
 - inputText: "50"
 - runFlow: steps/leave-number.yaml
@@ -109,7 +119,7 @@ appId: sh.kidus.agentdesk
 - scrollUntilVisible: { element: "45", direction: DOWN, label: "notifications: discard" }
 
 # Quiet hours off is saved too.
-- scrollUntilVisible: { element: "Urgent decisions still push", direction: UP }
+- scrollUntilVisible: { element: "Quiet hours", direction: UP }
 - tapOn: { text: "Urgent decisions still push", rightOf: "Urgent decisions still push" }
 - extendedWaitUntil: { visible: "Urgent decisions still push during quiet hours.", timeout: 10000 }
 - tapOn: { text: "Quiet hours", rightOf: "Quiet hours" }

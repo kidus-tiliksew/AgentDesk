@@ -24,8 +24,9 @@ export const BACKEND_PORTS = [CONVEX_PORT, CONVEX_DIRECT_PORT, CONVEX_SITE_PORT,
 
 // What a flow can do to the private backend besides calling the gateway.
 export type Backend = {
-  // Runs a function of the private deployment, and returns its result.
-  call: (name: string, args?: Record<string, string>) => Promise<unknown>;
+  // Runs a function of the private deployment, and returns its result. The
+  // signal ends the call early, for example with the attempt that made it.
+  call: (name: string, args?: Record<string, string>, signal?: AbortSignal) => Promise<unknown>;
   // Cuts the app's connection to the deployment, or restores it. The gateway
   // has its own connection, so the agent stays online.
   setOnline: (online: boolean) => void;
@@ -212,7 +213,16 @@ export async function startBackend(
     { signal },
   );
   return {
-    call: (name, args = {}) => callDeployment(workspace, common, name, args),
+    call: (name, args = {}, ended) =>
+      callDeployment(
+        workspace,
+        {
+          ...common,
+          signal: AbortSignal.any([signal, ended].filter((each) => each !== undefined)),
+        },
+        name,
+        args,
+      ),
     setOnline: forwarder.setOnline,
   };
 }

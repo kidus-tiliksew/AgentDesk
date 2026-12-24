@@ -871,7 +871,7 @@ describe("the bridge between the two halves", () => {
         },
         slow: () => new Promise<void>(() => undefined),
       },
-      { signal, timeoutMs: 50 },
+      { signal, timeoutMs: 50, stopMs: 50 },
     );
     try {
       const wrong = await call(bridge, "wrong");
@@ -888,7 +888,7 @@ describe("the bridge between the two halves", () => {
     const attempt = new AbortController();
     const bridge = await openBridge(
       { slow: () => new Promise<void>(() => undefined) },
-      { signal: attempt.signal },
+      { signal: attempt.signal, stopMs: 50 },
     );
     const waiting = call(bridge, "slow");
     await new Promise((settle) => setTimeout(settle, 50));
@@ -897,6 +897,24 @@ describe("the bridge between the two halves", () => {
     expect(String(bridge.failure())).toContain("was stopped");
     await bridge.stop();
   });
+});
+
+test("a stopped bridge has no step at work any more", async () => {
+  const events: string[] = [];
+  const bridge = await openBridge(
+    {
+      late: async () => {
+        await new Promise((settle) => setTimeout(settle, 200));
+        events.push("the step ended");
+      },
+    },
+    { signal: new AbortController().signal, timeoutMs: 20 },
+  );
+  // The step takes too long, so the flow goes on without it.
+  expect((await send(`${bridge.url}/late`, bridge.token, "{}")).status).toBe(500);
+  expect(events).toEqual([]);
+  await bridge.stop();
+  expect(events).toEqual(["the step ended"]);
 });
 
 test("the app's connection goes through the forwarder until it is offline", async () => {

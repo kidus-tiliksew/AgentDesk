@@ -216,6 +216,7 @@ export const COVERAGE: Coverage[] = [
     "Type a topic": "history: type a topic",
     "Type a topic that is not valid": "history: invalid topic",
     "Show all topics": "history: all topics",
+    "Filter by a topic while the keyboard is open": "history: topic while the keyboard is open",
     "Load more": "history: load more",
     "Open a decision": "history: open a decision",
     "Swipe a row": "history: swipe a row",
