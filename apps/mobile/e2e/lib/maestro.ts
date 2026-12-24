@@ -73,9 +73,11 @@ export async function runMaestro(options: MaestroOptions): Promise<void> {
         cpSync(file, join(evidence, evidenceName(basename(file))));
       }
     }
-    // Its log and its record of each step, with the screen a step failed on.
+    // Its log and its record of each step, with the screen a step failed on. Its
+    // copy of the whole phone's log is large and left out: `saveLog` keeps the
+    // app's part.
     for (const file of filesBelow(debug)) {
-      if (/\.(?:log|json)$/.test(file)) {
+      if (basename(file) === "maestro.log" || file.endsWith(".json")) {
         const clean = redactor.clean(readFileSync(file, "utf8"));
         writeFileSync(join(evidence, evidenceName(`debug-${basename(file)}`)), clean);
       }
