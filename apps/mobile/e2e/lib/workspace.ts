@@ -89,13 +89,20 @@ export function createWorkspace(repository: string, files: string[]): Workspace 
   };
 }
 
-export async function installPackages(workspace: Workspace, common: Common): Promise<void> {
-  await run("pnpm", ["install", "--frozen-lockfile", "--prefer-offline"], {
-    ...common,
-    cwd: workspace.root,
-    env: baseEnv(),
-    timeoutMs: TIMEOUTS.install,
-  });
+// Installs from the store that the checkout uses. Left to itself, pnpm would
+// make another store when the temporary directory is on another file system.
+export async function installPackages(
+  repository: string,
+  workspace: Workspace,
+  common: Common,
+): Promise<void> {
+  const options = { ...common, env: baseEnv(), timeoutMs: TIMEOUTS.install };
+  const store = await run("pnpm", ["store", "path"], { ...options, cwd: repository });
+  await run(
+    "pnpm",
+    ["install", "--frozen-lockfile", "--prefer-offline", "--store-dir", dirname(store.trim())],
+    { ...options, cwd: workspace.root },
+  );
 }
 
 // The environment for Convex and wrangler: the private home, no login, and no

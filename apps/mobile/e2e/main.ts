@@ -78,7 +78,9 @@ async function main(options: Options): Promise<number> {
     const files = await sourceFiles(repository, common);
     const workspace = createWorkspace(repository, files);
     cleanups.push({ what: "the private copy", undo: workspace.remove });
-    await step("Install packages in the private copy", () => installPackages(workspace, common));
+    await step("Install packages in the private copy", () =>
+      installPackages(repository, workspace, common),
+    );
     // The build ends before the backend and the phone start, so they do not
     // compete with it for memory.
     const { app, reused } = await step("Build the app", () =>
