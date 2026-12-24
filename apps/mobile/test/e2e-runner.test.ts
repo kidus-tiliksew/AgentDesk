@@ -129,7 +129,7 @@ describe("the checks before a run", () => {
       }),
     );
     expect(problems.join("\n")).toMatch(
-      /^pnpm is missing.*maestro is missing.*android-35;google_apis.*\/dev\/kvm.*Port 8787 is in use/s,
+      /^pnpm is missing.*maestro is missing.*android-35;default.*\/dev\/kvm.*Port 8787 is in use/s,
     );
     expect((await preflight(android, machine({ env: {} }))).problems).toEqual([
       expect.stringContaining("ANDROID_HOME"),

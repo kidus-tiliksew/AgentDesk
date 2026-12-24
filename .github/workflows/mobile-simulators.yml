@@ -59,7 +59,7 @@ jobs:
       - name: Install the Android emulator
         run: >-
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install
-          platform-tools emulator "system-images;android-35;google_apis;x86_64" > /dev/null
+          platform-tools emulator "system-images;android-35;default;x86_64" > /dev/null
 
       - name: Run the suite
         run: apps/mobile/e2e/run android answers

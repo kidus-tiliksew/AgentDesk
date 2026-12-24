@@ -84,7 +84,12 @@ export async function runSuite(names: FlowName[], tools: SuiteTools): Promise<Su
 // Clerk's test mode takes any address with `+clerk_test`, sends no email, and
 // accepts one fixed code. example.com can belong to nobody.
 export function address(id: string): string {
-  return `agentdesk-e2e-${id}+clerk_test@example.com`;
+  return `e2e-${id}+clerk_test@example.com`;
+}
+
+// Maestro reads what it looks for as a regular expression.
+function pattern(text: string): string {
+  return text.replace(/[+.]/g, "\\$&");
 }
 
 // Runs both halves of a flow at once. The first failure stops the other half.
@@ -99,7 +104,7 @@ async function attempt(flow: FlowName, id: string, tools: SuiteTools): Promise<u
     const { variables, work } = await FLOWS[flow]({ agent, machine, signal });
     const app = tools.tap(
       `${flow}.yaml`,
-      { EMAIL: address(id), EMAIL_NAME: `agentdesk-e2e-${id}`, ...variables },
+      { EMAIL: address(id), EMAIL_PATTERN: pattern(address(id)), ...variables },
       id,
       signal,
     );

@@ -12,9 +12,9 @@ import { sleep, waitFor } from "./lib/exec.ts";
 export const STARTS_PER_MINUTE = 8;
 const MINUTE_MS = 60_000;
 
-// The installer code: eight characters, without the easily confused I, L, O,
-// U, 0, and 1.
-const CODE = /^[0-9A-Z]{8}$/;
+// The installer code: eight characters, without I, L, O, and U, which are easy
+// to misread (req-accounts-and-connections AC-6.1).
+const CODE = /^[0-9A-HJKMNP-TV-Z]{8}$/;
 
 export type SignIn = { code: string; deviceSecret: string; intervalMs: number; expiresAt: number };
 export type Connection = { harness: string; token: string };
@@ -65,7 +65,9 @@ export class Agent {
     const body = await this.post("/device/start", { machine_name: machine, harnesses }, signal);
     this.learned(body.device_secret);
     if (!CODE.test(body.user_code)) {
-      throw new Error(`/device/start returned "${body.user_code}", not a code of 8 characters`);
+      throw new Error(
+        `/device/start returned "${body.user_code}", not a code of 8 unambiguous characters`,
+      );
     }
     return {
       code: body.user_code,

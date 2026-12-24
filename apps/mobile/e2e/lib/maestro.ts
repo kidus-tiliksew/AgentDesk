@@ -1,5 +1,5 @@
 import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, join } from "node:path";
 import { TIMEOUTS } from "./config.ts";
 import { type Env, type RunOptions, run } from "./exec.ts";
 
@@ -58,7 +58,6 @@ export async function runMaestro(options: MaestroOptions): Promise<void> {
         options.file,
       ],
       {
-        // takeScreenshot writes to the working directory.
         cwd: scratch,
         env: options.env,
         log: join(evidence, "maestro.log"),
@@ -69,10 +68,9 @@ export async function runMaestro(options: MaestroOptions): Promise<void> {
     );
   } finally {
     for (const file of filesBelow(scratch)) {
+      // The flows' own screenshots, and the one Maestro takes of a failure.
       if (file.endsWith(".png")) {
-        // A failure's own screenshot has a long name with the flow's.
-        const name = dirname(file) === scratch ? basename(file) : `failure-${basename(file)}`;
-        cpSync(file, join(evidence, evidenceName(name)));
+        cpSync(file, join(evidence, evidenceName(basename(file))));
       }
     }
     // Its log and its record of each step, with the screen a step failed on.

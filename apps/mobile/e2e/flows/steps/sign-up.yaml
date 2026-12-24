@@ -9,7 +9,7 @@ appId: sh.kidus.agentdesk
 - extendedWaitUntil: { visible: "Email address.*|you@example.com", timeout: 90000 }
 - tapOn: "Email address.*|you@example.com"
 - inputText: ${EMAIL}
-- extendedWaitUntil: { visible: ".*${EMAIL_NAME}.*", timeout: 10000 }
+- extendedWaitUntil: { visible: ".*${EMAIL_PATTERN}.*", timeout: 15000 }
 - tapOn: "Continue"
 - extendedWaitUntil: { visible: "Check your email", timeout: 45000 }
 - extendedWaitUntil: { visible: "Code.*", timeout: 10000 }

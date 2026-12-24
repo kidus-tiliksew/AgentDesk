@@ -111,8 +111,9 @@ async function main(options: Options): Promise<number> {
       runId,
       agent: new Agent((secret) => redactor.add(secret)),
       reset: device.reset,
-      tap: (file, variables, evidence, signal) =>
-        runMaestro({
+      tap: async (file, variables, evidence, signal) => {
+        await device.ready();
+        await runMaestro({
           env,
           device: device.id(),
           file: join(here, "flows", file),
@@ -121,7 +122,8 @@ async function main(options: Options): Promise<number> {
           evidence: join(output, "flows", evidence),
           redactor,
           signal,
-        }),
+        });
+      },
       saveLog: (evidence) => device.saveLog(join(output, "flows", evidence, "device.log")),
       clerk: options.clerkSecretKey === null ? null : clerkUsers(options.clerkSecretKey),
       signal: stop.signal,

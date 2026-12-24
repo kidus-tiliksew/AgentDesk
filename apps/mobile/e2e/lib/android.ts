@@ -20,9 +20,11 @@ import {
 
 const ADB_SERVER_PORT = 5037;
 
-// The emulator runs the host's own instruction set.
+// Android without Google's apps, which AgentDesk does not use. On their first
+// start they keep a small machine so busy that the system stops other apps. The
+// emulator runs the host's own instruction set.
 export const ANDROID_ABI = arch() === "arm64" ? "arm64-v8a" : "x86_64";
-export const ANDROID_IMAGE = `system-images;android-${ANDROID_API};google_apis;${ANDROID_ABI}`;
+export const ANDROID_IMAGE = `system-images;android-${ANDROID_API};default;${ANDROID_ABI}`;
 
 export function androidTools(home: string) {
   return {
@@ -103,8 +105,18 @@ export function androidPhone(common: Common): Device {
       for (const scale of ["window_animation", "transition_animation", "animator_duration"]) {
         await adb(["shell", "settings", "put", "global", `${scale}_scale`, "0"]);
       }
-      // The phone's own 127.0.0.1 reaches the backend on this machine.
-      await adb(["reverse", `tcp:${CONVEX_PORT}`, `tcp:${CONVEX_PORT}`]);
+      // A slow first start can make one of the phone's own apps stop responding,
+      // and the system's dialog about it would cover AgentDesk. AgentDesk's own
+      // crash still fails a flow, because its screen goes.
+      await adb(["shell", "settings", "put", "global", "hide_error_dialogs", "1"]);
+    },
+    async ready() {
+      // Cleanup needs the phone after a stopped run too, so no signal here.
+      await adb(["wait-for-device"], TIMEOUTS.evidence, undefined);
+      // The phone's own 127.0.0.1 reaches the backend on this machine. A phone
+      // that reconnects has lost this.
+      const port = `tcp:${CONVEX_PORT}`;
+      await adb(["reverse", port, port], TIMEOUTS.evidence, undefined);
     },
     async install(app) {
       await adb(["install", "-r", app]);

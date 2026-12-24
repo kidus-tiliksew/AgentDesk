@@ -6,6 +6,9 @@ export type Device = {
   // Creates and starts the phone, and waits until it is usable.
   boot: () => Promise<void>;
   install: (app: string) => Promise<void>;
+  // Makes sure that the phone answers and reaches the private backend. Runs
+  // before each Maestro run, because a busy phone can drop its connection.
+  ready: () => Promise<void>;
   // Leaves the app as a new install finds it: no data and no saved sign-in.
   reset: () => Promise<void>;
   // Writes the app's recent device log to a file.

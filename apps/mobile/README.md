@@ -212,7 +212,7 @@ Each flow signs up its own account and needs no other flow. On GitHub, run the *
 The command checks all of this first, and names everything that is missing.
 
 - **Both platforms:** Git, pnpm, Node 22.18 or a later Node 22, JDK 17 or later, and [Maestro](https://maestro.dev) 2 on `PATH`. The workflow pins the Maestro version. Ports 3210, 3211, and 8787 must be free, so stop `pnpm dev`. The run needs the internet for packages and for Clerk.
-- **Android:** `unzip`, `ANDROID_HOME`, and the SDK packages `platform-tools`, `emulator`, `cmdline-tools;latest`, and `system-images;android-35;google_apis;x86_64` (`arm64-v8a` on an ARM machine). Linux also needs read and write access to `/dev/kvm`.
+- **Android:** `unzip`, `ANDROID_HOME`, and the SDK packages `platform-tools`, `emulator`, `cmdline-tools;latest`, and `system-images;android-35;default;x86_64` (`arm64-v8a` on an ARM machine). Linux also needs read and write access to `/dev/kvm`.
 - **iOS:** a Mac with Xcode 27 or later, CocoaPods, and the iOS 27.2 simulator runtime.
 
 | Variable | Use |

@@ -70,6 +70,7 @@ export function iosPhone(common: Common): Device {
       app = path;
       await simctl(["install", id(), path]);
     },
+    ready: async () => undefined,
     // Uninstalling keeps the Keychain, which holds Clerk's session.
     async reset() {
       await simctl(["uninstall", id(), APP_ID]);
