@@ -227,7 +227,7 @@ The command refuses `pk_live_` and `sk_live_` keys.
 
 1. It copies the source to a temporary directory and works only there. It never reads or changes your `.env.local`, `.env`, or `apps/gateway/.dev.vars`.
 2. It builds the app with `AGENTDESK_E2E_BUILD=1`, which only allows HTTP to the local backend on Android. Never set that variable for another build. The next run reuses the build while the app's source, dependencies, tools, and public configuration stay the same. The builds are in `~/.cache/agentdesk-e2e`.
-3. It starts a local Convex deployment and a local gateway with a new service secret, and creates a new phone.
+3. It starts a local Convex deployment and a local gateway with a new service secret, and creates a new phone. This deployment stops a function after 30 seconds instead of one, so a pass does not show that a function is fast enough for a hosted deployment.
 4. It runs each flow on a cleared app. A flow that fails in the app runs once more with a new account. A wrong answer is never retried.
 5. It deletes each account in the app, and then stops and removes everything it started, also after a failure or Ctrl-C.
 

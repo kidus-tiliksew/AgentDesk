@@ -99,13 +99,15 @@ export async function installPackages(workspace: Workspace, common: Common): Pro
 }
 
 // The environment for Convex and wrangler: the private home, no login, and no
-// usage reports.
+// usage reports. The local backend stops a function after one second, which a
+// machine that is busy with a simulator exceeds at random, so it gets longer.
 export function backendEnv(workspace: Workspace): Env {
   return {
     ...baseEnv(),
     HOME: workspace.home,
     XDG_CONFIG_HOME: join(workspace.home, ".config"),
     CONVEX_AGENT_MODE: "anonymous",
+    DATABASE_UDF_USER_TIMEOUT_SECONDS: "30",
     WRANGLER_SEND_METRICS: "false",
   };
 }
