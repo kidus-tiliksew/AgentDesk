@@ -5,9 +5,6 @@ name: Mobile simulators
 # never runs for a pull request or a push to main.
 on:
   workflow_dispatch:
-  # TEMPORARY: proves the run from the task branch. The last commit removes it.
-  push:
-    branches: [conveyor/task-261224-b6f20e]
 
 permissions:
   contents: read
