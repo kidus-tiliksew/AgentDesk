@@ -1,0 +1,114 @@
+# Every answer to a sign-in code, and the end of a connection
+# (req-accounts-and-connections REQ-4, REQ-6; req-mac-app AC-2.2, AC-2.5).
+appId: sh.kidus.agentdesk
+---
+- runFlow: steps/sign-up.yaml
+- tapOn: "Settings"
+- extendedWaitUntil: { visible: "Add machine", timeout: 15000 }
+- tapOn: "Add machine"
+
+# A code that is too short, one that nobody has, and its correction.
+- extendedWaitUntil: { visible: "Installer code.*", timeout: 15000, label: "settings: open add machine" }
+- tapOn: "Installer code.*"
+- inputText: "AAAA000"
+- assertVisible: { text: "Find machine", enabled: false, label: "add machine: code too short" }
+- inputText: "0"
+- tapOn: "Find machine"
+- extendedWaitUntil: { visible: "That code is wrong or no longer available.*", timeout: 20000, label: "add machine: unknown code" }
+- tapOn: "Installer code.*|AAAA0000"
+- eraseText: 8
+- extendedWaitUntil: { notVisible: "That code is wrong or no longer available.*", timeout: 10000 }
+- inputText: ${DECLINED}
+- tapOn: "Find machine"
+- extendedWaitUntil: { visible: "wants to connect", timeout: 20000, label: "add machine: correct the code" }
+- assertVisible: "${MACHINE}-declined"
+- tapOn: "Use another code"
+- extendedWaitUntil: { notVisible: "wants to connect", timeout: 10000, label: "add machine: use another code" }
+
+- runFlow: { file: steps/open-machine.yaml, env: { CODE: "${DECLINED}" } }
+- extendedWaitUntil: { visible: "wants to connect", timeout: 20000 }
+- tapOn: "Decline"
+- extendedWaitUntil: { visible: "Request declined", timeout: 20000 }
+- assertVisible: "Request declined. Run the installer again for a new code."
+- runScript: { file: steps/tell.js, env: { STEP: "declined" }, label: "add machine: decline" }
+- tapOn: "Enter another code"
+
+- runScript: { file: steps/tell.js, env: { STEP: "expire" } }
+- runFlow: { file: steps/open-machine.yaml, env: { CODE: "${OLD}" } }
+- extendedWaitUntil: { visible: "That code expired.*", timeout: 20000, label: "add machine: expired code" }
+- tapOn: "Installer code.*|${OLD}"
+- eraseText: 8
+
+- runFlow: { file: steps/open-machine.yaml, env: { CODE: "${MAC}" } }
+- extendedWaitUntil: { visible: "AgentDesk for Mac on ${MACHINE}-mac", timeout: 20000 }
+- assertVisible: "Approve to connect AgentDesk for Mac on this machine."
+- takeScreenshot: mac-found
+- tapOn: "Approve"
+- extendedWaitUntil: { visible: "Machine approved", timeout: 20000 }
+- runScript: { file: steps/tell.js, env: { STEP: "mac" }, label: "add machine: approve a Mac" }
+- tapOn: "Enter another code"
+
+- runFlow: { file: steps/open-machine.yaml, env: { CODE: "${SEVERAL}" } }
+- extendedWaitUntil: { visible: "wants to connect", timeout: 20000, label: "add machine: enter another code" }
+- assertVisible: "Claude Code"
+- assertVisible: "Codex"
+- assertVisible: "Cursor"
+- tapOn: "Approve"
+- extendedWaitUntil: { visible: "Machine approved", timeout: 20000 }
+- runScript: { file: steps/tell.js, env: { STEP: "several" }, label: "add machine: approve several harnesses" }
+- tapOn: "Done"
+- extendedWaitUntil: { visible: "Codex on ${MACHINE}-several.*", timeout: 30000, label: "add machine: done" }
+
+# The list, and a revocation that is first dropped and then confirmed.
+- assertVisible: "Claude Code on ${MACHINE}-several.*"
+- assertVisible: "Cursor on ${MACHINE}-several.*"
+- assertVisible: "(Codex on ${MACHINE}-several, )?Connected .*, last used .*"
+- scrollUntilVisible: { element: "AgentDesk for Mac on ${MACHINE}-mac.*", direction: DOWN, label: "connections: list" }
+- takeScreenshot: connections
+- longPressOn: "Codex on ${MACHINE}-several.*"
+- extendedWaitUntil: { visible: "Revoke Codex on ${MACHINE}-several.*", timeout: 10000 }
+- assertVisible: "Its next request will fail."
+- tapOn: "(?i)cancel"
+- extendedWaitUntil: { notVisible: "Its next request will fail.", timeout: 10000 }
+- assertVisible: { text: "Codex on ${MACHINE}-several.*", label: "connections: cancel a revocation" }
+- swipe: { from: { text: "Codex on ${MACHINE}-several.*" }, direction: LEFT }
+- extendedWaitUntil: { visible: "Revoke", timeout: 10000, label: "connections: swipe a row" }
+- tapOn: "Revoke"
+- extendedWaitUntil: { visible: "Its next request will fail.", timeout: 10000 }
+- tapOn: { text: "(?i)revoke", index: -1 }
+- extendedWaitUntil: { notVisible: "Codex on ${MACHINE}-several.*", timeout: 15000 }
+- runScript: { file: steps/tell.js, env: { STEP: "revoked" }, label: "connections: revoke" }
+- assertVisible: "Claude Code on ${MACHINE}-several.*"
+
+# Four more wrong codes make five in ten minutes, and the lock then refuses a
+# code that is right (AC-6.5).
+- tapOn: "Add machine"
+- extendedWaitUntil: { visible: "Installer code.*", timeout: 15000, label: "connections: add machine" }
+- tapOn: "Installer code.*"
+- inputText: "BBBB1111"
+- tapOn: "Find machine"
+- extendedWaitUntil: { visible: "That code is wrong or no longer available.*", timeout: 20000 }
+- repeat:
+    times: 3
+    commands:
+      - tapOn: "Installer code.*|BBBB111.|BBBB1111."
+      - eraseText: 1
+      - extendedWaitUntil: { notVisible: "That code is wrong or no longer available.*", timeout: 10000 }
+      - inputText: "2"
+      - tapOn: "Find machine"
+      - extendedWaitUntil: { visible: "That code is wrong or no longer available.*", timeout: 20000 }
+- tapOn: "Installer code.*|BBBB111."
+- eraseText: 8
+- inputText: ${LOCKED}
+- tapOn: "Find machine"
+- extendedWaitUntil: { visible: "Too many wrong codes. Try again in 10 minutes.", timeout: 20000 }
+- assertVisible: { text: "Find machine", enabled: false, label: "add machine: locked" }
+- takeScreenshot: locked
+
+# After the lock, the same code works on the reopened screen.
+- runScript: { file: steps/tell.js, env: { STEP: "end-lock" } }
+- runFlow: steps/go-back.yaml
+- extendedWaitUntil: { visible: "Claude Code on ${MACHINE}-several.*", timeout: 15000 }
+- tapOn: "Add machine"
+- runFlow: { file: steps/open-machine.yaml, env: { CODE: "${LOCKED}" } }
+- extendedWaitUntil: { visible: "wants to connect", timeout: 20000, label: "add machine: lock ends" }

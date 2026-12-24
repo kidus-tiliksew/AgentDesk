@@ -1,7 +1,10 @@
 import type { Agent } from "../agent.ts";
 import { FLOWS, Mismatch } from "../flows.ts";
+import type { Backend } from "./backend.ts";
+import { type Bridge, openBridge } from "./bridge.ts";
 import type { ClerkUsers } from "./clerk.ts";
 import { MAX_ATTEMPTS } from "./config.ts";
+import type { Device } from "./device.ts";
 import type { FlowName } from "./options.ts";
 import type { FlowResult } from "./report.ts";
 
@@ -12,16 +15,23 @@ import type { FlowResult } from "./report.ts";
 export type SuiteTools = {
   runId: string;
   agent: Agent;
-  // Leaves the app without data or a saved sign-in.
-  reset: () => Promise<void>;
+  backend: Backend;
+  // `reset` leaves the app without data or a saved sign-in.
+  phone: Pick<Device, "reset" | "clipboard" | "paste">;
   // Runs one file of flows/ against the phone. `evidence` names the directory
   // for its screenshots and log.
   tap: (
     file: string,
     variables: Record<string, string>,
     evidence: string,
-    signal?: AbortSignal,
+    options?: {
+      signal?: AbortSignal;
+      secrets?: Record<`MAESTRO_${string}`, string>;
+      secretShown?: () => boolean;
+    },
   ) => Promise<void>;
+  // Keeps a secret out of everything the run writes from now on.
+  hide: (secret: string) => void;
   // Keeps the phone's own log for a failed attempt.
   saveLog: (evidence: string) => Promise<void>;
   // Null without the development instance's secret key.
@@ -97,18 +107,43 @@ function pattern(text: string): string {
 async function attempt(flow: FlowName, id: string, tools: SuiteTools): Promise<unknown> {
   const halves = new AbortController();
   const signal = AbortSignal.any([tools.signal, halves.signal]);
-  const { agent } = tools;
-  const machine = `e2e-${id}`;
+  const { agent, backend, phone } = tools;
+  const email = address(id);
+  let secretShown = false;
+  const context = {
+    agent,
+    backend,
+    phone,
+    email,
+    machine: `e2e-${id}`,
+    signal,
+    showsSecret: (shown: boolean) => {
+      secretShown = shown;
+    },
+    hide: tools.hide,
+  };
+  let bridge: Bridge | null = null;
   try {
-    await tools.reset();
-    const { variables, work } = await FLOWS[flow]({ agent, machine, signal });
-    const app = tools.tap(
-      `${flow}.yaml`,
-      { EMAIL: address(id), EMAIL_PATTERN: pattern(address(id)), ...variables },
-      id,
-      signal,
-    );
-    const both = [app, work({ agent, machine, signal, appDone: app })];
+    // An earlier attempt can have ended while the app was offline.
+    backend.setOnline(true);
+    await phone.reset();
+    const { variables, work, steps = {} } = await FLOWS[flow](context);
+    const open = await openBridge(steps, { signal });
+    bridge = open;
+    tools.hide(open.token);
+    const app = tools
+      .tap(`${flow}.yaml`, { EMAIL: email, EMAIL_PATTERN: pattern(email), ...variables }, id, {
+        signal,
+        secrets: { MAESTRO_BRIDGE_URL: open.url, MAESTRO_BRIDGE_TOKEN: open.token },
+        secretShown: () => secretShown,
+      })
+      .then(() => {
+        const missed = open.missed();
+        if (missed.length > 0) {
+          throw new Error(`The flow file never called these steps: ${missed.join(", ")}`);
+        }
+      });
+    const both = [app, work({ ...context, appDone: app })];
     try {
       await Promise.all(both);
     } catch (error) {
@@ -118,7 +153,11 @@ async function attempt(flow: FlowName, id: string, tools: SuiteTools): Promise<u
     }
     return null;
   } catch (error) {
-    return error;
+    // A step's own error says more than the flow file that stopped because of it.
+    return bridge?.failure() ?? error;
+  } finally {
+    await bridge?.stop();
+    backend.setOnline(true);
   }
 }
 

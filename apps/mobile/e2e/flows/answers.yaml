@@ -1,4 +1,4 @@
-# A person answers one decision of each input type (req-mobile-app REQ-3). The
+# A person answers decisions of every input type (req-mobile-app REQ-3). The
 # agent script asks them after the pairing and reads the answers back through
 # the gateway. e2e/flows.ts holds the questions and the answers it expects.
 appId: sh.kidus.agentdesk
@@ -7,10 +7,10 @@ appId: sh.kidus.agentdesk
 - runFlow: steps/pair-machine.yaml
 - tapOn: "Inbox.*"
 
-# All five have arrived: three show, and two wait behind this button.
+# All nine have arrived: three show, and six wait behind this button.
 - extendedWaitUntil: { visible: "Decision: Run the orders migration.*", timeout: 30000 }
-- scrollUntilVisible: { element: "Show 2 more", direction: DOWN, timeout: 30000 }
-- tapOn: "Show 2 more"
+- scrollUntilVisible: { element: "Show 6 more", direction: DOWN, timeout: 30000 }
+- tapOn: "Show 6 more"
 - scrollUntilVisible: { element: "Approve: Run the orders migration.*", direction: UP, timeout: 30000 }
 
 # approve_reject, from its inbox card, with Undo on offer.
@@ -18,17 +18,25 @@ appId: sh.kidus.agentdesk
 - assertVisible: "Undo"
 - takeScreenshot: undo-bar
 # The app sends the answer when the bar goes.
-- extendedWaitUntil: { notVisible: "Undo", timeout: 20000 }
+- extendedWaitUntil: { notVisible: "Undo", timeout: 20000, label: "inbox: approve from a card" }
 - assertNotVisible: "Decision: Run the orders migration.*"
 
-# single_choice, against the recommendation.
+# single_choice, against the recommendation, which is already chosen (AC-3.3).
 - scrollUntilVisible: { element: "Decision: Which payment provider.*", direction: DOWN, timeout: 30000 }
 - tapOn: "Decision: Which payment provider.*"
 - extendedWaitUntil: { visible: "Send answer", timeout: 15000 }
+- assertVisible: "Recommended: Stripe"
+- assertVisible: "Stripe, Recommended|radio button, checked, Recommended"
+- assertVisible: { text: "Send answer", enabled: true, label: "decision: preselected recommendation" }
 - scrollUntilVisible: { element: "Adyen.*", direction: DOWN, timeout: 30000 }
 - tapOn: "Adyen.*"
+- tapOn: "Add note"
+- extendedWaitUntil: { visible: "Note|Optional note", timeout: 10000 }
+- tapOn: "Note|Optional note"
+- inputText: "Finance has a contract"
 - tapOn: "Send answer"
-- extendedWaitUntil: { visible: "Answered.*Adyen.*", timeout: 20000 }
+- extendedWaitUntil: { visible: "Answered.*Adyen.*", timeout: 20000, label: "decision: choose an option" }
+- assertVisible: { text: "Finance has a contract", label: "decision: note" }
 - takeScreenshot: single-choice
 - runFlow: steps/back-to-inbox.yaml
 
@@ -36,10 +44,11 @@ appId: sh.kidus.agentdesk
 - scrollUntilVisible: { element: "Decision: Which platforms to build.*", direction: DOWN, timeout: 30000 }
 - tapOn: "Decision: Which platforms to build.*"
 - extendedWaitUntil: { visible: "Choose at least one option.", timeout: 15000 }
+- assertVisible: { text: "Send answer", enabled: false, label: "decision: nothing to send" }
 - tapOn: "iPhone.*"
 - tapOn: "Web.*"
 - tapOn: "Send answer"
-- extendedWaitUntil: { visible: "Answered.*iPhone.*Web.*", timeout: 20000 }
+- extendedWaitUntil: { visible: "Answered.*iPhone.*Web.*", timeout: 20000, label: "decision: choose several options" }
 - takeScreenshot: multiple-choice
 - runFlow: steps/back-to-inbox.yaml
 
@@ -49,10 +58,11 @@ appId: sh.kidus.agentdesk
 - extendedWaitUntil: { visible: "Choose an option.", timeout: 15000 }
 - tapOn: "Other answer.*"
 - extendedWaitUntil: { visible: "Answer text.*|Your answer", timeout: 10000 }
+- assertVisible: "Enter an answer."
 - tapOn: "Answer text.*|Your answer"
 - inputText: "The finance SFTP server"
 - tapOn: "Send answer"
-- extendedWaitUntil: { visible: "Answered.*The finance SFTP server.*", timeout: 20000 }
+- extendedWaitUntil: { visible: "Answered.*The finance SFTP server.*", timeout: 20000, label: "decision: write another answer" }
 - takeScreenshot: choice-or-text
 - runFlow: steps/back-to-inbox.yaml
 
@@ -63,5 +73,41 @@ appId: sh.kidus.agentdesk
 - tapOn: "Answer text.*|Your answer"
 - inputText: "No orders yet"
 - tapOn: "Send answer"
-- extendedWaitUntil: { visible: "Answered.*No orders yet.*", timeout: 20000 }
+- extendedWaitUntil: { visible: "Answered.*No orders yet.*", timeout: 20000, label: "decision: write an answer" }
 - takeScreenshot: free-text
+- runFlow: steps/back-to-inbox.yaml
+
+# approve_reject on its own screen, with a Markdown body and a note.
+- scrollUntilVisible: { element: "Decision: Drop the old tables.*", direction: DOWN, timeout: 30000 }
+- tapOn: "Decision: Drop the old tables.*"
+- extendedWaitUntil: { visible: "Removes two tables.", timeout: 15000, label: "decision: Markdown body" }
+- assertVisible: "Recommended: Reject"
+- tapOn: "Add note"
+- extendedWaitUntil: { visible: "Note|Optional note", timeout: 10000 }
+- tapOn: "Note|Optional note"
+- inputText: "Keep them until March"
+- tapOn: "Reject"
+- extendedWaitUntil: { visible: "Rejected.*", timeout: 20000, label: "decision: reject" }
+- takeScreenshot: rejected
+- runFlow: steps/back-to-inbox.yaml
+
+# The person sends each recommendation as it stands.
+- scrollUntilVisible: { element: "Decision: Which export format.*", direction: DOWN, timeout: 30000 }
+- tapOn: "Decision: Which export format.*"
+- extendedWaitUntil: { visible: "Recommended: JSON lines", timeout: 15000 }
+- assertNotVisible: "Choose an option."
+- tapOn: "Send answer"
+- extendedWaitUntil: { visible: "Answered.*JSON lines.*", timeout: 20000, label: "decision: accept a recommended option" }
+- runFlow: steps/back-to-inbox.yaml
+- scrollUntilVisible: { element: "Decision: Name of the release.*", direction: DOWN, timeout: 30000 }
+- tapOn: "Decision: Name of the release.*"
+- extendedWaitUntil: { visible: "Recommended answer prefilled", timeout: 15000 }
+- tapOn: "Send answer"
+- extendedWaitUntil: { visible: "Answered.*Aurora.*", timeout: 20000, label: "decision: accept a recommended text" }
+- runFlow: steps/back-to-inbox.yaml
+- scrollUntilVisible: { element: "Decision: Which checks to run.*", direction: DOWN, timeout: 30000 }
+- tapOn: "Decision: Which checks to run.*"
+- extendedWaitUntil: { visible: "Unit tests.*", timeout: 15000 }
+- tapOn: "Lint rules.*"
+- tapOn: "Send answer"
+- extendedWaitUntil: { visible: "Answered\\. Unit tests\\..*", timeout: 20000, label: "decision: clear a recommended option" }

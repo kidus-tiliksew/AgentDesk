@@ -1,0 +1,104 @@
+# A person creates, edits, and deletes a notification rule, and the gateway
+# reports the action it chose (req-mobile-app REQ-5; req-notification-rules).
+appId: sh.kidus.agentdesk
+---
+- runFlow: steps/sign-up.yaml
+- runFlow: steps/pair-machine.yaml
+- runScript: { file: steps/tell.js, env: { STEP: "start" } }
+- runFlow: steps/go-back.yaml
+- extendedWaitUntil: { visible: "Rules", timeout: 15000 }
+- tapOn: "Rules"
+- extendedWaitUntil: { visible: "No rules yet", timeout: 15000, label: "rules: empty" }
+- scrollUntilVisible: { element: "Agent status changed: Mute", direction: DOWN, label: "rules: defaults" }
+
+# The editor refuses a rule that matches nothing, and a topic that is none.
+- tapOn: "New rule"
+- extendedWaitUntil: { visible: "Set at least one of topic, agent, event, or priority.", timeout: 15000 }
+- assertVisible: { text: "Save", enabled: false, label: "rule: nothing to match" }
+- tapOn: "Topic, any topic"
+- extendedWaitUntil: { visible: "Topic|Any topic, or.*", timeout: 10000 }
+- tapOn: { text: "Topic|Any topic, or.*", index: -1 }
+- inputText: "Not a topic"
+- tapOn: "Save"
+- extendedWaitUntil: { visible: "A topic uses lowercase letters.*", timeout: 15000, label: "rule: invalid topic" }
+- tapOn: { text: "Topic|Not a topic", index: -1 }
+- eraseText: 20
+- inputText: "acme/quiet"
+- pressKey: Enter
+- extendedWaitUntil: { visible: "Topic, acme/quiet", timeout: 10000, label: "rule: topic" }
+
+# Every match field and every choice of action.
+- tapOn: "Event, any event"
+- tapOn: "Event: Agent done"
+- extendedWaitUntil: { visible: "Event, an agent is done", timeout: 10000 }
+- tapOn: "Priority, any"
+- tapOn: "Priority: Urgent"
+- extendedWaitUntil: { visible: "This rule never matches.*", timeout: 10000, label: "rule: never matches" }
+- tapOn: "Event, an agent is done"
+- tapOn: "Event: Decision created"
+- extendedWaitUntil: { visible: "Event, a decision is created", timeout: 10000, label: "rule: event" }
+- tapOn: "Priority, urgent"
+- tapOn: "Priority: Any priority"
+- extendedWaitUntil: { visible: "Priority, any", timeout: 10000, label: "rule: priority" }
+- tapOn: "Agent, any agent"
+- tapOn: "Agent: Quiet agent"
+- extendedWaitUntil: { visible: "Agent, Quiet agent", timeout: 10000, label: "rule: agent" }
+- tapOn: "Agent, Quiet agent"
+- tapOn: "Agent: Any agent"
+- extendedWaitUntil: { visible: "Agent, any agent", timeout: 10000 }
+- tapOn: "Action: Digest"
+- extendedWaitUntil: { visible: ".*will wait for the daily digest.", timeout: 10000 }
+- tapOn: "Action: Mute"
+- extendedWaitUntil: { visible: "New decisions in acme/quiet and its subtopics will not notify you.", timeout: 10000, label: "rule: action" }
+- takeScreenshot: rule-editor
+- tapOn: "Save"
+- extendedWaitUntil: { visible: "Rule: Topic acme/quiet, Agent Any, Event Decision created, Priority Any, Action Mute", timeout: 15000, label: "rule: create" }
+- takeScreenshot: rules
+- runScript: { file: steps/tell.js, env: { STEP: "muted" }, label: "rules: mute" }
+# A muted decision still shows (req-notification-rules AC-1.2).
+- tapOn: "Inbox.*"
+- extendedWaitUntil: { visible: "Decision: Muted question.*", timeout: 15000, label: "rules: muted decision shows" }
+- tapOn: "Settings"
+- extendedWaitUntil: { visible: "Rule: Topic acme/quiet.*", timeout: 15000 }
+
+# An edit can be dropped or kept.
+- tapOn: "Rule: Topic acme/quiet.*"
+- extendedWaitUntil: { visible: "Edit rule", timeout: 15000, label: "rules: open a rule" }
+- tapOn: "Priority, any"
+- tapOn: "Priority: Urgent"
+- tapOn: "Action: Digest"
+- extendedWaitUntil: { visible: "New urgent decisions .*daily digest.", timeout: 10000 }
+- tapOn: "Cancel"
+- extendedWaitUntil: { visible: "(?i)keep editing", timeout: 10000 }
+- tapOn: "(?i)keep editing"
+- extendedWaitUntil: { visible: "New urgent decisions .*daily digest.", timeout: 10000, label: "rule: keep editing" }
+- tapOn: "Cancel"
+- extendedWaitUntil: { visible: "(?i)discard changes", timeout: 10000 }
+- tapOn: { text: "(?i)discard changes", index: -1 }
+- extendedWaitUntil: { visible: "Rule: Topic acme/quiet.*Priority Any, Action Mute", timeout: 15000, label: "rule: discard" }
+- tapOn: "Rule: Topic acme/quiet.*"
+- extendedWaitUntil: { visible: "Priority, any", timeout: 15000 }
+- tapOn: "Priority, any"
+- tapOn: "Priority: Urgent"
+- tapOn: "Action: Digest"
+- tapOn: "Save"
+- extendedWaitUntil: { visible: "Rule: Topic acme/quiet.*Priority Urgent, Action Digest", timeout: 15000 }
+- runScript: { file: steps/tell.js, env: { STEP: "edited" }, label: "rule: edit" }
+
+- tapOn: "Rule: Topic acme/quiet.*"
+- scrollUntilVisible: { element: "Delete rule", direction: DOWN }
+- tapOn: "Delete rule"
+- extendedWaitUntil: { visible: "Delete this rule.*", timeout: 10000 }
+- tapOn: { text: "(?i)cancel", index: -1 }
+- extendedWaitUntil: { notVisible: "Delete this rule.*", timeout: 10000 }
+- assertVisible: { text: "Delete rule", label: "rule: cancel a deletion" }
+- tapOn: "Delete rule"
+- extendedWaitUntil: { visible: "Delete this rule.*", timeout: 10000 }
+- tapOn: { text: "(?i)delete rule", index: -1 }
+- extendedWaitUntil: { visible: "No rules yet", timeout: 15000 }
+- runScript: { file: steps/tell.js, env: { STEP: "deleted" }, label: "rule: delete" }
+
+- runFlow: { file: steps/open-link.yaml, env: { LINK: "agentdesk://settings/rule/unknown" } }
+- extendedWaitUntil: { visible: "Rule not found", timeout: 15000 }
+- tapOn: "Back to rules"
+- extendedWaitUntil: { visible: "No rules yet", timeout: 15000, label: "rule: not found" }

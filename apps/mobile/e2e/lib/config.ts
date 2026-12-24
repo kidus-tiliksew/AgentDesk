@@ -7,6 +7,9 @@ export const APP_ID = "sh.kidus.agentdesk";
 export const CONVEX_PORT = 3210;
 export const CONVEX_SITE_PORT = 3211;
 export const GATEWAY_PORT = 8787;
+// The app reaches the deployment through CONVEX_PORT, which the suite forwards
+// to this port, so that a flow can take the app offline.
+export const CONVEX_DIRECT_PORT = 3310;
 export const CONVEX_URL = `http://127.0.0.1:${CONVEX_PORT}`;
 export const CONVEX_SITE_URL = `http://127.0.0.1:${CONVEX_SITE_PORT}`;
 export const GATEWAY_URL = `http://127.0.0.1:${GATEWAY_PORT}`;
@@ -42,7 +45,9 @@ export const TIMEOUTS = {
   backendReady: 3 * MINUTE,
   deviceBoot: 15 * MINUTE,
   deviceCommand: 5 * MINUTE,
-  flow: 12 * MINUTE,
+  flow: 20 * MINUTE,
+  // One act of the agent's half that a flow file waits for.
+  step: 90_000,
   // How long the agent waits for an answer after the app has sent the last one.
   answer: 30_000,
   // The backend first asks Clerk one minute after the deletion, and again a

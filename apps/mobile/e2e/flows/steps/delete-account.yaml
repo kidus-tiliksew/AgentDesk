@@ -23,5 +23,5 @@ appId: sh.kidus.agentdesk
       - extendedWaitUntil: { visible: "Delete your AgentDesk account.*", timeout: 10000 }
       # The confirmation's own button. Android draws an alert's buttons in capitals.
       - tapOn: { text: "(?i)delete account", index: -1 }
-      - extendedWaitUntil: { visible: "Your account is being deleted.*", timeout: 45000 }
+      - extendedWaitUntil: { visible: "Your account is being deleted.*", timeout: 45000, label: "account: delete" }
 - assertVisible: "Email address.*|you@example.com"

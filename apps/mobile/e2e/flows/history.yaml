@@ -1,0 +1,128 @@
+# Search, filters, pages, and deletion in History (req-mobile-app REQ-6).
+appId: sh.kidus.agentdesk
+---
+- runFlow: steps/sign-up.yaml
+- tapOn: "History"
+- extendedWaitUntil: { visible: "No settled decisions.", timeout: 20000, label: "history: empty" }
+- tapOn: "Inbox.*"
+- extendedWaitUntil: { visible: "Connect your first machine", timeout: 15000 }
+- runFlow: steps/pair-machine.yaml
+- tapOn: "Inbox.*"
+- runScript: { file: steps/tell.js, env: { STEP: "fill" } }
+
+# One answer and note from this phone, for the search to find.
+- extendedWaitUntil: { visible: "Decision: Colour of the button.*", timeout: 15000 }
+- tapOn: "Decision: Colour of the button.*"
+- extendedWaitUntil: { visible: "Answer text.*|Your answer", timeout: 15000 }
+- tapOn: "Answer text.*|Your answer"
+- inputText: "teal"
+- tapOn: "Add note"
+- tapOn: "Note|Optional note"
+- inputText: "like the zebra page"
+- tapOn: "Send answer"
+- extendedWaitUntil: { visible: "Answered\\. teal.*", timeout: 20000 }
+- runScript: { file: steps/tell.js, env: { STEP: "answered" } }
+
+- tapOn: "History"
+- extendedWaitUntil: { visible: "Decision: Colour of the button.*", timeout: 15000 }
+- assertVisible: "(?i)today"
+- assertVisible: "(Decision: Colour of the button\\?, )?Answered\\. Answer: teal acme/button, settled .*"
+- assertVisible: "(Decision: Empty the cache\\?, )?Cancelled\\. No answer was recorded.*"
+- assertVisible: { text: "(Decision: Renew the lease\\?, )?Expired\\. Default applied: Approve.*", label: "history: rows" }
+- takeScreenshot: history
+
+# The title, the body, the answer, and the note (AC-6.1).
+- tapOn: "Search history.*|Search titles.*"
+- inputText: "colour"
+- extendedWaitUntil: { notVisible: "Decision: Empty the cache.*", timeout: 10000 }
+- assertVisible: { text: "Decision: Colour of the button.*", label: "history: search a title" }
+- tapOn: "Clear search"
+- extendedWaitUntil: { visible: "Decision: Empty the cache.*", timeout: 10000, label: "history: clear the search" }
+- tapOn: "Search history.*|Search titles.*"
+- inputText: "giraffe"
+- extendedWaitUntil: { notVisible: "Decision: Empty the cache.*", timeout: 10000 }
+- assertVisible: { text: "Decision: Colour of the button.*", label: "history: search a body" }
+- tapOn: "Clear search"
+- extendedWaitUntil: { visible: "Decision: Empty the cache.*", timeout: 10000 }
+- tapOn: "Search history.*|Search titles.*"
+- inputText: "teal"
+- extendedWaitUntil: { notVisible: "Decision: Empty the cache.*", timeout: 10000 }
+- assertVisible: { text: "Decision: Colour of the button.*", label: "history: search an answer" }
+- tapOn: "Clear search"
+- extendedWaitUntil: { visible: "Decision: Empty the cache.*", timeout: 10000 }
+- tapOn: "Search history.*|Search titles.*"
+- inputText: "zebra"
+- extendedWaitUntil: { notVisible: "Decision: Empty the cache.*", timeout: 10000 }
+- assertVisible: { text: "Decision: Colour of the button.*", label: "history: search a note" }
+# The search and a state together.
+- tapOn: "State: Expired"
+- extendedWaitUntil: { visible: "No matches.", timeout: 10000, label: "history: no matches" }
+- tapOn: "State: Answered"
+- extendedWaitUntil: { visible: "Decision: Colour of the button.*", timeout: 10000, label: "history: search with a state" }
+- tapOn: "Clear search"
+- hideKeyboard
+- tapOn: "State: Expired"
+- extendedWaitUntil: { visible: "(Decision: Keep the lease\\?, )?Expired\\. Expired without an answer.*", timeout: 10000 }
+- assertNotVisible: { text: "Decision: Empty the cache.*", label: "history: expired" }
+- tapOn: "State: Cancelled"
+- extendedWaitUntil: { visible: "Decision: Empty the cache.*", timeout: 10000 }
+- assertNotVisible: { text: "Decision: Keep the lease.*", label: "history: cancelled" }
+- tapOn: "All states"
+- extendedWaitUntil: { visible: "Decision: Keep the lease.*", timeout: 10000, label: "history: all states" }
+
+# A topic from the list, one the person types, and one that is no topic.
+- tapOn: "Topic: acme/button"
+- extendedWaitUntil: { notVisible: "Decision: Empty the cache.*", timeout: 10000 }
+- assertVisible: { text: "Decision: Colour of the button.*", label: "history: filter by topic" }
+- scrollUntilVisible: { element: "Other topic", direction: RIGHT, centerElement: false }
+- tapOn: "Other topic"
+- extendedWaitUntil: { visible: "Topic|acme/billing", timeout: 10000 }
+- tapOn: "Topic|acme/billing"
+- inputText: "not a topic"
+- tapOn: "Apply topic"
+- extendedWaitUntil: { visible: "A topic uses lowercase letters.*", timeout: 10000, label: "history: invalid topic" }
+- eraseText: 20
+- inputText: "acme"
+- tapOn: "Apply topic"
+- extendedWaitUntil: { visible: "Decision: Empty the cache.*", timeout: 10000, label: "history: type a topic" }
+- assertVisible: "Decision: Keep the lease.*"
+- assertNotVisible: "Decision: Batch item.*"
+- scrollUntilVisible: { element: "All topics", direction: LEFT, centerElement: false }
+- tapOn: "All topics"
+- extendedWaitUntil: { visible: "Decision: Batch item 20.*", timeout: 10000, label: "history: all topics" }
+
+# A row opens its decision on this tab.
+- tapOn: "Decision: Keep the lease.*"
+- extendedWaitUntil: { visible: "Expired\\. Expired without an answer.*", timeout: 15000, label: "history: open a decision" }
+- runFlow: steps/go-back.yaml
+- extendedWaitUntil: { visible: "Decision: Empty the cache.*", timeout: 15000, label: "history: back" }
+
+# Cancel keeps the decision, and Delete removes it everywhere (AC-6.2).
+- longPressOn: "Decision: Empty the cache.*"
+- extendedWaitUntil: { visible: "Delete .Empty the cache.*", timeout: 10000 }
+- takeScreenshot: confirm-deletion
+- tapOn: "(?i)cancel"
+- extendedWaitUntil: { notVisible: "Delete .Empty the cache.*", timeout: 10000 }
+- assertVisible: "Decision: Empty the cache.*"
+- runScript: { file: steps/tell.js, env: { STEP: "kept" }, label: "history: cancel a deletion" }
+- swipe: { from: { text: "Decision: Empty the cache.*" }, direction: LEFT }
+- extendedWaitUntil: { visible: "Delete", timeout: 10000, label: "history: swipe a row" }
+- tapOn: "Delete"
+- extendedWaitUntil: { visible: "Delete .Empty the cache.*", timeout: 10000 }
+- tapOn: "(?i)delete decision"
+- extendedWaitUntil: { notVisible: "Decision: Empty the cache.*", timeout: 15000 }
+- runScript: { file: steps/tell.js, env: { STEP: "deleted" }, label: "history: delete" }
+- tapOn: "Decision: Empty it every night.*"
+- extendedWaitUntil: { visible: "Parent decision unavailable", timeout: 15000, label: "decision: parent unavailable" }
+- runFlow: steps/go-back.yaml
+
+# The second page.
+- scrollUntilVisible: { element: "Load more", direction: DOWN, timeout: 60000, speed: 80 }
+- tapOn: "Load more"
+- scrollUntilVisible: { element: "Decision: Batch item 1(, .*)?", direction: DOWN, timeout: 60000, speed: 80, label: "history: load more" }
+- assertNotVisible: "Load more"
+# It is still gone after a return.
+- tapOn: "Inbox.*"
+- tapOn: "History"
+- scrollUntilVisible: { element: "Decision: Colour of the button.*", direction: UP, timeout: 60000, speed: 80 }
+- assertNotVisible: "Decision: Empty the cache.*"

@@ -95,7 +95,7 @@ async function main(options: Options): Promise<number> {
     if (reused) {
       say("Reused the build of the same source, tools, and configuration");
     }
-    await step("Start the private backend", () =>
+    const backend = await step("Start the private backend", () =>
       startBackend(workspace, options, { redactor, signal: stop.signal, logs }, (what, service) =>
         cleanups.push({ what, undo: service.stop }),
       ),
@@ -118,20 +118,24 @@ async function main(options: Options): Promise<number> {
     const suite = await runSuite(options.flows, {
       runId,
       agent: new Agent((secret) => redactor.add(secret)),
-      reset: device.reset,
-      tap: async (file, variables, evidence, signal) => {
+      backend,
+      phone: device,
+      tap: async (file, variables, evidence, { signal, secrets, secretShown } = {}) => {
         await device.ready();
         await runMaestro({
           env,
           device: device.id(),
           file: join(here, "flows", file),
           variables,
+          secrets,
+          secretShown,
           scratch: join(workspace.temp, "maestro", evidence),
           evidence: join(output, "flows", evidence),
           redactor,
           signal,
         });
       },
+      hide: (secret) => redactor.add(secret),
       saveLog: (evidence) => device.saveLog(join(output, "flows", evidence, "device.log")),
       clerk: options.clerkSecretKey === null ? null : clerkUsers(options.clerkSecretKey),
       signal: stop.signal,

@@ -137,6 +137,10 @@ export function androidPhone(common: Common): Device {
       await adb(["shell", "pm", "clear", APP_ID]);
       await adb(["logcat", "-c"]);
     },
+    clipboard: async () => null,
+    async paste() {
+      await adb(["shell", "input", "keyevent", "KEYCODE_PASTE"]);
+    },
     async saveLog(file) {
       await run(
         tools.adb,

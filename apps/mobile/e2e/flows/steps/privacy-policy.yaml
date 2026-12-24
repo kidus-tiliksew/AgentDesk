@@ -1,0 +1,15 @@
+# Follows the Privacy Policy link on the screen, checks where it leads, and
+# comes back. The page opens in the system's own browser sheet.
+appId: sh.kidus.agentdesk
+---
+- tapOn: "Privacy Policy"
+- extendedWaitUntil: { visible: ".*agentdesk\\.kidus\\.sh.*", timeout: 60000 }
+- takeScreenshot: privacy-policy
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - back
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - tapOn: "Done|Close"

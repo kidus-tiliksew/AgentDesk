@@ -1,0 +1,111 @@
+# A person reads the privacy policy, mistypes, signs up, signs out, and returns
+# to the same account (req-accounts-and-connections REQ-2; req-mobile-app REQ-7).
+# The runner's cleanup then deletes the account.
+appId: sh.kidus.agentdesk
+---
+- launchApp:
+    stopApp: true
+    permissions: { all: unset }
+- extendedWaitUntil: { visible: "Email address.*|you@example.com", timeout: 180000 }
+- runFlow: { file: steps/privacy-policy.yaml, label: "sign-in: privacy policy" }
+
+- tapOn: "Continue"
+- extendedWaitUntil: { visible: "Enter your email address.", timeout: 15000, label: "sign-in: empty address" }
+- tapOn: "Email address.*|you@example.com"
+- inputText: "not-an-address"
+- tapOn: "Continue"
+- extendedWaitUntil: { visible: ".*(invalid|valid email).*", timeout: 30000, label: "sign-in: invalid address" }
+- tapOn: "Email address.*|not-an-address"
+- eraseText: 20
+- inputText: "other-${EMAIL}"
+- tapOn: "Continue"
+- extendedWaitUntil: { visible: "Check your email", timeout: 45000 }
+- assertVisible: "other-${EMAIL_PATTERN}"
+- tapOn: "Use a different email"
+- extendedWaitUntil: { visible: "Email address.*|other-.*", timeout: 15000, label: "sign-in: change the address" }
+- tapOn: "Email address.*|other-.*"
+- eraseText: 60
+- inputText: ${EMAIL}
+- tapOn: "Continue"
+- extendedWaitUntil: { visible: "Check your email", timeout: 45000 }
+- tapOn: "Verify"
+- extendedWaitUntil: { visible: "Enter the code from the email.", timeout: 15000, label: "sign-in: empty code" }
+- tapOn: "Code.*"
+- inputText: "424242"
+- extendedWaitUntil: { visible: "Connect your first machine", timeout: 60000, label: "sign-in: new account" }
+- runScript: { file: steps/tell.js, env: { STEP: "signed-up" } }
+
+# Settings, its privacy row, and the account screen.
+- tapOn: "Settings"
+- extendedWaitUntil: { visible: "Connections.*", timeout: 15000 }
+- scrollUntilVisible: { element: "AgentDesk \\d+\\.\\d+\\.\\d+", direction: DOWN, label: "settings: version" }
+- runFlow: { file: steps/privacy-policy.yaml, label: "settings: privacy policy" }
+- scrollUntilVisible: { element: "Account", direction: DOWN }
+- tapOn: { text: "Account", index: -1 }
+- extendedWaitUntil: { visible: "Signed in with an email code", timeout: 15000, label: "settings: open account" }
+- assertVisible: { text: ".*Push not set up, Notifications need a physical iPhone or Android phone\\.", label: "account: push status" }
+- tapOn: "Try notifications again"
+- extendedWaitUntil: { visible: ".*Push not set up, Notifications need a physical.*", timeout: 15000, label: "account: retry push" }
+- tapOn: "Sign out"
+- extendedWaitUntil: { visible: "Sign out of AgentDesk.*", timeout: 10000 }
+- takeScreenshot: confirm-sign-out
+- tapOn: "(?i)cancel"
+- extendedWaitUntil: { notVisible: "Sign out of AgentDesk.*", timeout: 10000 }
+- assertVisible: { text: "Signed in with an email code", label: "account: cancel sign-out" }
+- tapOn: "Delete Account"
+- extendedWaitUntil: { visible: "Delete your AgentDesk account.*", timeout: 10000 }
+- tapOn: "(?i)cancel"
+- extendedWaitUntil: { notVisible: "Delete your AgentDesk account.*", timeout: 10000 }
+- assertVisible: { text: "Signed in with an email code", label: "account: cancel deletion" }
+- tapOn: "Sign out"
+- extendedWaitUntil: { visible: "Sign out of AgentDesk.*", timeout: 10000 }
+- tapOn: { text: "(?i)sign out", index: -1 }
+- extendedWaitUntil: { visible: "Email address.*|you@example.com", timeout: 45000, label: "account: sign out" }
+
+# Clerk accepts the code, but the backend is out of reach.
+- runScript: { file: steps/tell.js, env: { STEP: "offline" } }
+- tapOn: "Email address.*|you@example.com"
+- inputText: ${EMAIL}
+- tapOn: "Continue"
+- extendedWaitUntil: { visible: "Check your email", timeout: 45000 }
+- inputText: "424242"
+- extendedWaitUntil: { visible: "Setting up your account", timeout: 45000, label: "gate: waits for the backend" }
+- extendedWaitUntil: { visible: "The AgentDesk backend did not accept this sign-in.", timeout: 45000, label: "gate: backend out of reach" }
+- takeScreenshot: backend-out-of-reach
+- tapOn: "Sign out"
+- extendedWaitUntil: { visible: "Email address.*|you@example.com", timeout: 45000, label: "gate: sign out" }
+- runScript: { file: steps/tell.js, env: { STEP: "online" } }
+
+# A wrong code, then a new one.
+- tapOn: "Email address.*|you@example.com"
+- inputText: ${EMAIL}
+- tapOn: "Continue"
+- extendedWaitUntil: { visible: "Check your email", timeout: 45000 }
+- assertVisible: { text: "Resend code in 0:\\d\\d", label: "sign-in: resend waits" }
+- inputText: "111111"
+- extendedWaitUntil: { visible: ".*[Ii]ncorrect.*", timeout: 30000, label: "sign-in: wrong code" }
+- takeScreenshot: wrong-code
+- extendedWaitUntil: { visible: "Send a new code", timeout: 45000 }
+- tapOn: "Send a new code"
+- extendedWaitUntil: { visible: "Resend code in 0:\\d\\d", timeout: 30000, label: "sign-in: new code" }
+- tapOn: "Code.*"
+- inputText: "424242"
+- extendedWaitUntil: { visible: "Connect your first machine", timeout: 60000, label: "sign-in: returning account" }
+- runScript: { file: steps/tell.js, env: { STEP: "signed-in" } }
+
+# A deletion that cannot reach the backend changes nothing. It asks again, and
+# the runner's cleanup is the deletion that succeeds.
+- tapOn: "Settings"
+- extendedWaitUntil: { visible: "Connections.*|Signed in with an email code", timeout: 15000 }
+- scrollUntilVisible: { element: "Account", direction: DOWN }
+- tapOn: { text: "Account", index: -1 }
+- extendedWaitUntil: { visible: "Delete Account", timeout: 15000 }
+- runScript: { file: steps/tell.js, env: { STEP: "offline-again" } }
+- tapOn: "Delete Account"
+- extendedWaitUntil: { visible: "Delete your AgentDesk account.*", timeout: 10000 }
+- tapOn: { text: "(?i)delete account", index: -1 }
+- extendedWaitUntil: { visible: "Could not delete your account.*", timeout: 60000, label: "account: failed deletion" }
+- takeScreenshot: failed-deletion
+- tapOn: "Try Again"
+- extendedWaitUntil: { visible: "Could not delete your account.*", timeout: 60000, label: "account: retry deletion" }
+- runScript: { file: steps/tell.js, env: { STEP: "online-again" } }

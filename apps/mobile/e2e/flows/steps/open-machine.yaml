@@ -1,0 +1,8 @@
+# Types an installer code, CODE, on the empty Add machine screen, and looks it
+# up.
+appId: sh.kidus.agentdesk
+---
+- extendedWaitUntil: { visible: "Installer code.*", timeout: 15000 }
+- tapOn: "Installer code.*"
+- inputText: ${CODE}
+- tapOn: "Find machine"

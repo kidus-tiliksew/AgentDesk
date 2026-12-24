@@ -1,0 +1,174 @@
+# Install keys from their creation to their end (req-install-keys). The agent's
+# half enrolls machines with the secrets that this file reads from the screen.
+appId: sh.kidus.agentdesk
+---
+- runFlow: steps/sign-up.yaml
+- tapOn: "Settings"
+- extendedWaitUntil: { visible: "Connections.*", timeout: 15000 }
+- tapOn: "Connections.*"
+- extendedWaitUntil: { visible: "No machines connected", timeout: 20000, label: "connections: empty" }
+- scrollUntilVisible: { element: "Manage install keys", direction: DOWN }
+- assertVisible: "No install keys"
+- tapOn: "Manage install keys"
+- extendedWaitUntil: { visible: "Create one below for your cloud sandboxes.", timeout: 15000, label: "connections: open install keys" }
+
+# Each field's limits (AC-1.2, AC-1.3).
+- scrollUntilVisible: { element: "Expiry in days.*", direction: DOWN, centerElement: true }
+- tapOn: "Expiry in days.*|30"
+- eraseText: 3
+- inputText: "91"
+- hideKeyboard
+- tapOn: "Machine limit.*|10"
+- eraseText: 3
+- inputText: "0"
+- hideKeyboard
+- scrollUntilVisible: { element: "Ephemeral", direction: DOWN, centerElement: true }
+- tapOn: { text: "Ephemeral", index: -1 }
+- extendedWaitUntil: { visible: "A connection made with this key ends by itself.*", timeout: 10000 }
+- tapOn: "Idle limit in minutes.*|60"
+- eraseText: 3
+- inputText: "14"
+- hideKeyboard
+- scrollUntilVisible: { element: "Create install key", direction: DOWN }
+- tapOn: "Create install key"
+- scrollUntilVisible: { element: "Enter a whole number of minutes from 15 to 1440.", direction: DOWN }
+- scrollUntilVisible: { element: "Enter a whole number of machines from 1 to 100.", direction: UP }
+- scrollUntilVisible: { element: "Enter a whole number of days from 1 to 90.", direction: UP }
+- scrollUntilVisible: { element: "Choose at least one harness.", direction: UP }
+- scrollUntilVisible: { element: "Enter a label of 1 to 64 characters.", direction: UP, label: "install keys: field limits" }
+- takeScreenshot: field-limits
+
+# A persistent key for one machine and two harnesses.
+- tapOn: "Label.*"
+- inputText: "CI boxes"
+- hideKeyboard
+- tapOn: "Claude Code"
+- tapOn: "Codex"
+- tapOn: "Cursor"
+- tapOn: "Cursor"
+- extendedWaitUntil: { notVisible: "Choose at least one harness.", timeout: 10000, label: "install keys: choose harnesses" }
+- scrollUntilVisible: { element: "Expiry in days.*", direction: DOWN, centerElement: true }
+- tapOn: "Expiry in days.*|91"
+- eraseText: 3
+- inputText: "7"
+- hideKeyboard
+- tapOn: "Machine limit.*|0"
+- eraseText: 3
+- inputText: "1"
+- hideKeyboard
+- scrollUntilVisible: { element: "Ephemeral", direction: DOWN, centerElement: true }
+- tapOn: { text: "Ephemeral", index: -1 }
+- extendedWaitUntil: { visible: "Turn on for short-lived sandboxes.*", timeout: 10000 }
+- scrollUntilVisible: { element: "Create install key", direction: DOWN }
+- runScript: { file: steps/tell.js, env: { STEP: "before-boxes-secret" } }
+- tapOn: "Create install key"
+- scrollUntilVisible: { element: "CI boxes created", direction: UP, timeout: 30000, label: "install keys: create a persistent key" }
+- assertVisible: "Copy this key now.*It can't be shown again."
+- tapOn: "Copy"
+- extendedWaitUntil: { visible: "Copied", timeout: 10000 }
+- copyTextFrom: "Install key secret.*|adk_.*"
+- runScript: { file: steps/tell.js, env: { STEP: "boxes-secret", VALUE: "${maestro.copiedText}" } }
+- tapOn: "Done"
+- extendedWaitUntil: { notVisible: "CI boxes created", timeout: 10000 }
+- assertNotVisible: { text: "Install key secret.*|adk_.*", label: "install keys: secret shown once" }
+# What Copy put on the clipboard is the key.
+- scrollUntilVisible: { element: "Label.*", direction: DOWN, centerElement: true }
+- tapOn: "Label.*"
+- runScript: { file: steps/tell.js, env: { STEP: "paste" } }
+- copyTextFrom: { text: "Label.*|adk_.*" }
+- runScript: { file: steps/tell.js, env: { STEP: "pasted", VALUE: "${maestro.copiedText}" }, label: "install keys: copy" }
+- eraseText: 60
+- hideKeyboard
+- runScript: { file: steps/tell.js, env: { STEP: "after-boxes-secret" } }
+
+# The gateway enforces its harnesses and its machine limit (AC-2.2, AC-2.4).
+- runScript: { file: steps/tell.js, env: { STEP: "enroll-boxes" }, label: "install keys: enroll within the limits" }
+- scrollUntilVisible: { element: "Install key CI boxes.*", direction: UP }
+- assertVisible: { text: "(Install key CI boxes, )?Claude Code, Codex\\. Persistent\\. .*1 of 1 machine connected\\. last used .*", label: "install keys: list" }
+
+# An ephemeral key, and a secret that does not come back.
+- scrollUntilVisible: { element: "Label.*", direction: DOWN, centerElement: true }
+- tapOn: "Label.*"
+- inputText: "Sandboxes"
+- hideKeyboard
+- scrollUntilVisible: { element: "Cursor", direction: DOWN, centerElement: true }
+- tapOn: "Cursor"
+- scrollUntilVisible: { element: "Ephemeral", direction: DOWN, centerElement: true }
+- tapOn: { text: "Ephemeral", index: -1 }
+- extendedWaitUntil: { visible: "Idle limit in minutes.*|60", timeout: 10000 }
+- tapOn: "Idle limit in minutes.*|60"
+- eraseText: 3
+- inputText: "15"
+- hideKeyboard
+- scrollUntilVisible: { element: "Create install key", direction: DOWN }
+- runScript: { file: steps/tell.js, env: { STEP: "before-sandboxes-secret" } }
+- tapOn: "Create install key"
+- scrollUntilVisible: { element: "Sandboxes created", direction: UP, timeout: 30000, label: "install keys: create an ephemeral key" }
+- tapOn: "Copy"
+- extendedWaitUntil: { visible: "Copied", timeout: 10000 }
+- copyTextFrom: "Install key secret.*|adk_.*"
+- runScript: { file: steps/tell.js, env: { STEP: "sandboxes-secret", VALUE: "${maestro.copiedText}" } }
+- tapOn: "Inbox.*"
+- tapOn: "Settings"
+- extendedWaitUntil: { visible: "Install key Sandboxes.*", timeout: 15000 }
+- assertNotVisible: { text: "Sandboxes created", label: "install keys: leaving hides the secret" }
+- runScript: { file: steps/tell.js, env: { STEP: "after-sandboxes-secret" } }
+- runScript: { file: steps/tell.js, env: { STEP: "enroll-sandbox" } }
+- extendedWaitUntil: { visible: "(Install key Sandboxes, )?Cursor\\. Ephemeral, ends after 15 minutes idle\\. .*1 of 10 machines connected\\. last used .*", timeout: 15000, label: "install keys: ephemeral key" }
+- takeScreenshot: install-keys
+
+# Each connection names its key (AC-3.3).
+- runFlow: steps/go-back.yaml
+- extendedWaitUntil: { visible: "Cursor on ${MACHINE}-sandbox.*", timeout: 15000 }
+- assertVisible: { text: "(Cursor on ${MACHINE}-sandbox, )?Connected .*, via Sandboxes, .*", label: "connections: via a key" }
+- scrollUntilVisible: { element: "(Claude Code on ${MACHINE}-box, )?Connected .*, via CI boxes, .*", direction: DOWN }
+- takeScreenshot: via-key
+- scrollUntilVisible: { element: "Manage install keys", direction: DOWN }
+- tapOn: "Manage install keys"
+
+# Without the switch, the key goes and its machine stays (AC-3.2).
+- scrollUntilVisible: { element: "Revoke CI boxes", direction: DOWN, centerElement: true }
+- tapOn: "Revoke CI boxes"
+- extendedWaitUntil: { visible: "Also disconnect 1 machine connected with this key", timeout: 10000 }
+- tapOn: "Cancel"
+- extendedWaitUntil: { notVisible: "Also disconnect.*", timeout: 10000, label: "install keys: close the revoke panel" }
+- tapOn: "Revoke CI boxes"
+- extendedWaitUntil: { visible: "Revoke key", timeout: 10000 }
+- tapOn: "Revoke key"
+- extendedWaitUntil: { visible: "Its next installer run will be refused\\. Machines it connected stay connected.", timeout: 10000 }
+- tapOn: { text: "(?i)cancel", index: -1 }
+- extendedWaitUntil: { notVisible: "Its next installer run will be refused.*", timeout: 10000 }
+- assertVisible: { text: "Revoke key", label: "install keys: cancel a revocation" }
+- tapOn: "Revoke key"
+- extendedWaitUntil: { visible: "Its next installer run will be refused.*", timeout: 10000 }
+- tapOn: { text: "(?i)revoke", index: -1 }
+- extendedWaitUntil: { notVisible: "Install key CI boxes.*", timeout: 15000 }
+- runScript: { file: steps/tell.js, env: { STEP: "boxes-revoked" }, label: "install keys: revoke only the key" }
+
+# The quiet machine's connection ends by itself (AC-4.1 to AC-4.3).
+- runScript: { file: steps/tell.js, env: { STEP: "idle" } }
+- extendedWaitUntil: { visible: "(Install key Sandboxes, )?Cursor.*0 of 10 machines connected.*", timeout: 15000 }
+- runFlow: steps/go-back.yaml
+- extendedWaitUntil: { visible: "Claude Code on ${MACHINE}-box.*", timeout: 15000 }
+- assertNotVisible: { text: "Cursor on ${MACHINE}-sandbox.*", label: "connections: idle connection leaves" }
+- tapOn: "History"
+- extendedWaitUntil: { visible: "Decision: Keep the sandbox.*", timeout: 15000 }
+- tapOn: "Decision: Keep the sandbox.*"
+- extendedWaitUntil: { visible: "Cancelled: the agent's machine disconnected.*", timeout: 15000, label: "decision: machine disconnected" }
+- takeScreenshot: machine-disconnected
+- tapOn: "Settings"
+- scrollUntilVisible: { element: "Manage install keys", direction: DOWN }
+- tapOn: "Manage install keys"
+
+# With the switch, the key's machine goes too. The key has also expired.
+- extendedWaitUntil: { visible: "Install key Sandboxes.*", timeout: 15000 }
+- runScript: { file: steps/tell.js, env: { STEP: "enroll-again" } }
+- extendedWaitUntil: { visible: "(Install key Sandboxes, )?Expired\\. Cursor.*", timeout: 15000, label: "install keys: expired key" }
+- tapOn: "Revoke Sandboxes"
+- extendedWaitUntil: { visible: "Also disconnect 1 machine connected with this key", timeout: 10000 }
+- tapOn: { text: "Also disconnect 1 machine connected with this key", index: -1 }
+- tapOn: "Revoke key"
+- extendedWaitUntil: { visible: "Its next installer run will be refused, and the 1 machine it connected is disconnected.", timeout: 10000 }
+- tapOn: { text: "(?i)revoke", index: -1 }
+- extendedWaitUntil: { visible: "Create one below for your cloud sandboxes.", timeout: 15000 }
+- runScript: { file: steps/tell.js, env: { STEP: "sandboxes-revoked" }, label: "install keys: revoke with connections" }

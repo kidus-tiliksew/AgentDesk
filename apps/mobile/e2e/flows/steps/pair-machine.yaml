@@ -19,5 +19,5 @@ appId: sh.kidus.agentdesk
 - extendedWaitUntil: { visible: "Machine approved", timeout: 20000 }
 - tapOn: "Done"
 # The list shows a connection only after the agent's poll has collected it.
-- extendedWaitUntil: { visible: "Claude Code on ${MACHINE}.*", timeout: 30000 }
+- extendedWaitUntil: { visible: "Claude Code on ${MACHINE}.*", timeout: 30000, label: "add machine: approve" }
 - takeScreenshot: machine-connected

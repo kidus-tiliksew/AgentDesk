@@ -11,6 +11,11 @@ export type Device = {
   ready: () => Promise<void>;
   // Leaves the app as a new install finds it: no data and no saved sign-in.
   reset: () => Promise<void>;
+  // The text on the phone's clipboard, or null where the system keeps it from
+  // everything but the app in front, as Android does.
+  clipboard: () => Promise<string | null>;
+  // Presses the paste key, where the phone has one.
+  paste: () => Promise<void>;
   // Writes the app's recent device log to a file.
   saveLog: (file: string) => Promise<void>;
   // Stops and removes everything `boot` made, however far it got.

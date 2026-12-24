@@ -1,8 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
-import { createConnection } from "node:net";
+import { createConnection, createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import {
+  CONVEX_DIRECT_PORT,
   CONVEX_PORT,
   CONVEX_SITE_PORT,
   CONVEX_SITE_URL,
@@ -19,7 +20,19 @@ import { backendEnv, type Workspace } from "./workspace.ts";
 // local Convex deployment that needs no login, and `wrangler dev` in front of
 // it, both on loopback and both with a service secret made for this run.
 
-export const BACKEND_PORTS = [CONVEX_PORT, CONVEX_SITE_PORT, GATEWAY_PORT];
+export const BACKEND_PORTS = [CONVEX_PORT, CONVEX_DIRECT_PORT, CONVEX_SITE_PORT, GATEWAY_PORT];
+
+// What a flow can do to the private backend besides calling the gateway.
+export type Backend = {
+  // Runs a function of the private deployment, and returns its result.
+  call: (name: string, args?: Record<string, string>) => Promise<unknown>;
+  // Cuts the app's connection to the deployment, or restores it. The gateway
+  // has its own connection, so the agent stays online.
+  setOnline: (online: boolean) => void;
+};
+
+// fixtures/convex.ts as a module of the private copy's convex/ directory.
+const FIXTURES = "e2eFixtures";
 
 export function portInUse(port: number): Promise<boolean> {
   return new Promise((settle) => {
@@ -53,13 +66,61 @@ export function checkLocalDeployment(envFile: string): void {
   }
 }
 
+// Forwards the app's connections from one loopback port to another until it is
+// told to go offline. Then it closes them, and each new one at once.
+export async function startForwarder(from: number, to: number) {
+  const open = new Set<Socket>();
+  let online = true;
+  const drop = () => {
+    for (const socket of open) {
+      socket.destroy();
+    }
+  };
+  const server = createServer((incoming) => {
+    if (!online) {
+      incoming.destroy();
+      return;
+    }
+    const outgoing = createConnection({ host: "127.0.0.1", port: to });
+    for (const [socket, other] of [
+      [incoming, outgoing],
+      [outgoing, incoming],
+    ] as const) {
+      open.add(socket);
+      socket.on("error", () => undefined);
+      socket.on("close", () => {
+        open.delete(socket);
+        other.destroy();
+      });
+      socket.pipe(other);
+    }
+  });
+  await new Promise<void>((settle, fail) => {
+    server.once("error", fail);
+    server.listen(from, "127.0.0.1", settle);
+  });
+  return {
+    setOnline(value: boolean) {
+      online = value;
+      if (!online) {
+        drop();
+      }
+    },
+    stop: () =>
+      new Promise<void>((settle) => {
+        server.close(() => settle());
+        drop();
+      }),
+  };
+}
+
 export async function startBackend(
   workspace: Workspace,
   options: Options,
   common: Pick<RunOptions, "redactor" | "signal"> & { logs: string },
   // Told of each service at once, so a failure below still stops it.
-  started: (name: string, service: Service) => void,
-): Promise<void> {
+  started: (name: string, service: Pick<Service, "stop">) => void,
+): Promise<Backend> {
   const { redactor, signal } = common;
   const serviceSecret = randomBytes(32).toString("hex");
   redactor.add(serviceSecret, options.clerkSecretKey);
@@ -87,8 +148,34 @@ export async function startBackend(
     .join("");
   await run(bin, ["env", "set"], { ...command, input });
 
-  const deployment = start(bin, ["dev", "--typecheck", "disable"], convex);
+  // Only a deployment that was just checked to be local gets the fixtures.
+  writeFileSync(
+    join(workspace.root, "convex", `${FIXTURES}.ts`),
+    'export * from "../apps/mobile/e2e/fixtures/convex";\n',
+    { flag: "wx" },
+  );
+  const ports = [
+    ...["--local-cloud-port", String(CONVEX_DIRECT_PORT)],
+    ...["--local-site-port", String(CONVEX_SITE_PORT)],
+  ];
+  const deployment = start(bin, ["dev", "--typecheck", "disable", ...ports], convex);
   started("Convex", deployment);
+  // Convex looks for an earlier deployment at the port it recorded, so the
+  // forwarder takes that port only after the deployment has its own.
+  await waitFor(
+    "The local deployment",
+    TIMEOUTS.backendReady,
+    async () => {
+      const exited = deployment.exited();
+      if (exited !== null) {
+        throw new Fatal(exited);
+      }
+      return (await portInUse(CONVEX_DIRECT_PORT)) ? true : null;
+    },
+    { signal },
+  );
+  const forwarder = await startForwarder(CONVEX_PORT, CONVEX_DIRECT_PORT);
+  started("the app's connection", forwarder);
 
   // The copy's own .dev.vars, which replaces nothing.
   const gatewayRoot = join(workspace.root, "apps/gateway");
@@ -124,6 +211,34 @@ export async function startBackend(
     },
     { signal },
   );
+  return {
+    call: (name, args = {}) => callDeployment(workspace, common, name, args),
+    setOnline: forwarder.setOnline,
+  };
+}
+
+// Calls an internal function through the private copy's own command line, which
+// knows only the local deployment. A bare name is a fixture's.
+export async function callDeployment(
+  workspace: Workspace,
+  common: Pick<RunOptions, "redactor" | "signal"> & { logs: string },
+  name: string,
+  args: Record<string, string>,
+): Promise<unknown> {
+  const output = await run(
+    join(workspace.root, "node_modules/.bin/convex"),
+    ["run", name.includes(":") ? name : `${FIXTURES}:${name}`, JSON.stringify(args)],
+    {
+      cwd: workspace.root,
+      env: backendEnv(workspace),
+      log: join(common.logs, "fixtures.log"),
+      redactor: common.redactor,
+      signal: common.signal,
+      timeoutMs: TIMEOUTS.step,
+    },
+  );
+  // Nothing is printed for a function that returns nothing.
+  return output.trim() === "" ? null : JSON.parse(output);
 }
 
 // A poll for a sign-in that does not exist passes through the gateway, the

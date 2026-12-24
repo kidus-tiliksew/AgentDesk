@@ -1,0 +1,11 @@
+# Leaves a pushed screen the way each platform does.
+appId: sh.kidus.agentdesk
+---
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - back
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - tapOn: { id: "BackButton" }

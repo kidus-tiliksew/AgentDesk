@@ -1,0 +1,101 @@
+# The inbox's order, counts, filter, and live changes, and an answer from a card
+# with and without Undo (req-mobile-app REQ-2, REQ-3). e2e/flows.ts holds the
+# decisions and agents.
+appId: sh.kidus.agentdesk
+---
+- runFlow: steps/sign-up.yaml
+- tapOn: "Enter installer code"
+- extendedWaitUntil: { visible: "Installer code.*", timeout: 15000, label: "inbox: enter installer code" }
+# The keyboard covers the tabs. Back leads to this tab on Android and to the
+# settings on iOS.
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - hideKeyboard
+- runFlow: steps/go-back.yaml
+- tapOn: "Inbox.*"
+- extendedWaitUntil: { visible: "Connect your first machine", timeout: 15000 }
+- runFlow: steps/pair-machine.yaml
+- tapOn: "Inbox.*"
+- extendedWaitUntil: { visible: "All caught up", timeout: 15000, label: "inbox: nothing waits" }
+- runScript: { file: steps/tell.js, env: { STEP: "fill" } }
+
+# Urgent, then the nearest deadline, then the oldest (AC-2.1).
+- extendedWaitUntil: { visible: "Show 2 more", timeout: 15000 }
+- assertVisible: "5"
+- assertVisible: { text: "Inbox, 5.*|5 items?", label: "tabs: pending count" }
+- assertVisible: { text: "Decision: Freeze the cart schema.*", below: "Decision: Rotate the signing key.*" }
+- assertVisible: { text: "Decision: Add a loading state.*", below: "Decision: Freeze the cart schema.*", label: "inbox: order" }
+- assertVisible: { text: "(Decision: Rotate the signing key\\?, )?Urgent, No deadline, Site agent, Topic acme/website, Approve or reject", label: "inbox: decision facts" }
+- takeScreenshot: inbox
+- assertNotVisible: "Decision: Rename the web package.*"
+- tapOn: "Show 2 more"
+- scrollUntilVisible: { element: "Decision: Publish the site map.*", direction: DOWN }
+- assertVisible: { text: "Decision: Publish the site map.*", below: "Decision: Rename the web package.*", label: "inbox: show more" }
+- scrollUntilVisible: { element: "Agent: Web agent.*", direction: DOWN }
+- scrollUntilVisible: { element: "3 live", direction: DOWN }
+- scrollUntilVisible: { element: "(Agent: Web agent, )?Working, Moves the web shop, Topic acme/web, 3 pending decisions, Updated .*", direction: DOWN, label: "inbox: agent facts" }
+
+# The filter keeps a topic and its children in both sections (AC-2.4).
+- scrollUntilVisible: { element: "Topic: acme/web", direction: UP }
+- tapOn: "Topic: acme/web"
+- extendedWaitUntil: { notVisible: "Decision: Rotate the signing key.*", timeout: 10000 }
+- assertVisible: "3"
+- assertVisible: "Decision: Freeze the cart schema.*"
+- assertVisible: "Decision: Add a loading state.*"
+- scrollUntilVisible: { element: "Agent: Web agent.*", direction: DOWN }
+- assertVisible: "1 live"
+- assertNotVisible: { text: "Agent: Site agent.*", label: "inbox: filter by topic" }
+- takeScreenshot: filtered
+- scrollUntilVisible: { element: "Topic: acme/web/cart", direction: UP }
+- tapOn: "Topic: acme/web/cart"
+- extendedWaitUntil: { visible: "No live agents in acme/web/cart.", timeout: 10000, label: "inbox: filter without agents" }
+- assertNotVisible: "Decision: Add a loading state.*"
+- scrollUntilVisible: { element: "Topic: ops", direction: RIGHT, centerElement: false }
+- tapOn: "Topic: ops"
+- extendedWaitUntil: { visible: "No pending decisions in ops.", timeout: 10000, label: "inbox: filter without decisions" }
+# The topic leaves both lists, so the filter goes.
+- runScript: { file: steps/tell.js, env: { STEP: "finish-ops" } }
+- extendedWaitUntil: { visible: "Decision: Rotate the signing key.*", timeout: 5000, label: "inbox: filter resets" }
+- assertNotVisible: "Topic: ops"
+- scrollUntilVisible: { element: "All topics", direction: LEFT, centerElement: false }
+- tapOn: "All topics"
+- assertVisible: { text: "Decision: Rotate the signing key.*", label: "inbox: all topics" }
+
+# Undo takes the answer back, and the gateway never gets it.
+- scrollUntilVisible: { element: "Approve: Add a loading state.*", direction: DOWN, centerElement: true }
+- tapOn: "Approve: Add a loading state.*"
+- tapOn: "Undo"
+- extendedWaitUntil: { visible: "Decision: Add a loading state.*", timeout: 10000 }
+- runScript: { file: steps/tell.js, env: { STEP: "undone" }, label: "inbox: undo" }
+- assertVisible: "Decision: Add a loading state.*"
+# Without Undo the answer goes.
+- scrollUntilVisible: { element: "Reject: Rename the web package.*", direction: DOWN, centerElement: true }
+- tapOn: "Reject: Rename the web package.*"
+- extendedWaitUntil: { notVisible: "Undo", timeout: 20000 }
+- runScript: { file: steps/tell.js, env: { STEP: "committed" }, label: "inbox: reject from a card" }
+# So does the answer of a person who leaves the inbox at once.
+- scrollUntilVisible: { element: "Approve: Publish the site map.*", direction: DOWN, centerElement: true }
+- tapOn: "Approve: Publish the site map.*"
+- tapOn: "History"
+- runScript: { file: steps/tell.js, env: { STEP: "left" }, label: "inbox: leave during undo" }
+- tapOn: "Inbox.*"
+
+# A creation and a cancellation show within five seconds (AC-2.3).
+- scrollUntilVisible: { element: "Decision: Add a loading state.*", direction: DOWN, centerElement: true }
+- runScript: { file: steps/tell.js, env: { STEP: "arrive" } }
+- scrollUntilVisible: { element: "Decision: Ship the new copy.*|Show 1 more", direction: DOWN, timeout: 5000, label: "inbox: live creation" }
+- runScript: { file: steps/tell.js, env: { STEP: "leave" } }
+- extendedWaitUntil: { notVisible: "Decision: Ship the new copy.*|Show 1 more", timeout: 5000, label: "inbox: live cancellation" }
+
+# The rows open their screens.
+- scrollUntilVisible: { element: "Agent: Site agent.*", direction: DOWN }
+- tapOn: "Agent: Site agent.*"
+- extendedWaitUntil: { visible: "Timeline", timeout: 15000, label: "inbox: open an agent" }
+- runFlow: steps/go-back.yaml
+- scrollUntilVisible: { element: "Decision: Rotate the signing key.*", direction: UP }
+- tapOn: "Decision: Rotate the signing key.*"
+- extendedWaitUntil: { visible: "Add note", timeout: 15000, label: "inbox: open a decision" }
+- runFlow: steps/back-to-inbox.yaml
+- runScript: { file: steps/tell.js, env: { STEP: "clear" } }
+- extendedWaitUntil: { visible: "All caught up", timeout: 5000, label: "inbox: everything settles" }

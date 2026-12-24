@@ -1,0 +1,9 @@
+# Opens one of the app's own links, LINK, as a tapped push does. iOS can ask
+# first whether AgentDesk may open it.
+appId: sh.kidus.agentdesk
+---
+- openLink: ${LINK}
+- runFlow:
+    when: { platform: iOS, visible: "Open in .AgentDesk.*" }
+    commands:
+      - tapOn: "Open"

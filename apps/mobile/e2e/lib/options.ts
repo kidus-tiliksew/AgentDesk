@@ -5,7 +5,20 @@ import type { Variables } from "./exec.ts";
 // the suite starts or writes anything.
 
 export type Platform = "android" | "ios";
-export const FLOW_NAMES = ["signup", "pair", "answers"] as const;
+export const FLOW_NAMES = [
+  "signup",
+  "signin",
+  "pair",
+  "machines",
+  "keys",
+  "answers",
+  "inbox",
+  "outcomes",
+  "agent-digest",
+  "history",
+  "rules",
+  "notifications",
+] as const;
 export type FlowName = (typeof FLOW_NAMES)[number];
 
 export const USAGE = `Usage: apps/mobile/e2e/run <android|ios> [${FLOW_NAMES.join("|")} ...]`;

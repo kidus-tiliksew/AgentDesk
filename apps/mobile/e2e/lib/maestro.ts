@@ -1,5 +1,5 @@
 import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { TIMEOUTS } from "./config.ts";
 import { type Env, type RunOptions, run } from "./exec.ts";
 
@@ -23,6 +23,12 @@ export type MaestroOptions = Pick<RunOptions, "redactor" | "signal"> & {
   device: string;
   file: string;
   variables: Record<string, string>;
+  // Variables that hold a secret. Maestro reads the ones whose names start with
+  // MAESTRO_ from its environment, so they show in no process list.
+  secrets?: Record<`MAESTRO_${string}`, string>;
+  // Whether the app can be showing a secret now. Maestro's own screenshot of a
+  // failure is then not kept, because nobody can redact a picture.
+  secretShown?: () => boolean;
   // Scratch space and the kept evidence of this one run.
   scratch: string;
   evidence: string;
@@ -59,7 +65,7 @@ export async function runMaestro(options: MaestroOptions): Promise<void> {
       ],
       {
         cwd: scratch,
-        env: options.env,
+        env: { ...options.env, ...options.secrets },
         log: join(evidence, "maestro.log"),
         redactor,
         signal: options.signal,
@@ -69,7 +75,8 @@ export async function runMaestro(options: MaestroOptions): Promise<void> {
   } finally {
     for (const file of filesBelow(scratch)) {
       // The flows' own screenshots, and the one Maestro takes of a failure.
-      if (file.endsWith(".png")) {
+      const failure = basename(dirname(file)) === "screenshots";
+      if (file.endsWith(".png") && !(failure && options.secretShown?.())) {
         cpSync(file, join(evidence, evidenceName(basename(file))));
       }
     }
