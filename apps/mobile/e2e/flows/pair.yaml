@@ -1,0 +1,7 @@
+# A person connects a machine with the installer's code
+# (req-accounts-and-connections AC-6.2). The agent script collects the
+# connection while this runs, and then calls the gateway with it.
+appId: sh.kidus.agentdesk
+---
+- runFlow: steps/sign-up.yaml
+- runFlow: steps/pair-machine.yaml

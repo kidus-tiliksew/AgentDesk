@@ -1,0 +1,181 @@
+import type { Agent } from "../agent.ts";
+import { FLOWS, Mismatch } from "../flows.ts";
+import type { ClerkUsers } from "./clerk.ts";
+import { MAX_ATTEMPTS } from "./config.ts";
+import type { FlowName } from "./options.ts";
+import type { FlowResult } from "./report.ts";
+
+// Runs the selected flows one after another. Each attempt gets a new install of
+// the app, a new address, and its own data, so no flow needs another one
+// (component-mobile-app §Simulator suite rule 5).
+
+export type SuiteTools = {
+  runId: string;
+  agent: Agent;
+  // Leaves the app without data or a saved sign-in.
+  reset: () => Promise<void>;
+  // Runs one file of flows/ against the phone. `evidence` names the directory
+  // for its screenshots and log.
+  tap: (
+    file: string,
+    variables: Record<string, string>,
+    evidence: string,
+    signal?: AbortSignal,
+  ) => Promise<void>;
+  // Keeps the phone's own log for a failed attempt.
+  saveLog: (evidence: string) => Promise<void>;
+  // Null without the development instance's secret key.
+  clerk: ClerkUsers | null;
+  signal: AbortSignal;
+  say: (line: string) => void;
+};
+
+export type SuiteResult = {
+  flows: FlowResult[];
+  cleanupFailures: string[];
+  usersLeft: string[];
+};
+
+export function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export function notRun(flows: FlowName[], why: string): FlowResult[] {
+  return flows.map((flow) => ({ flow, status: "not run", seconds: 0, failures: [why] }));
+}
+
+export async function runSuite(names: FlowName[], tools: SuiteTools): Promise<SuiteResult> {
+  const result: SuiteResult = { flows: [], cleanupFailures: [], usersLeft: [] };
+  for (const flow of names) {
+    if (tools.signal.aborted) {
+      result.flows.push(...notRun([flow], "The run was stopped."));
+      continue;
+    }
+    const started = Date.now();
+    const failures: string[] = [];
+    let ok = false;
+    for (let number = 1; number <= MAX_ATTEMPTS && !ok; number += 1) {
+      tools.say(`${flow}: attempt ${number}`);
+      const id = `${tools.runId}-${flow}-${number}`;
+      const error = await attempt(flow, id, tools);
+      ok = error === null;
+      if (error !== null) {
+        failures.push(message(error));
+        tools.say(`${flow}: attempt ${number} failed: ${message(error)}`);
+        await tools.saveLog(id).catch(() => undefined);
+      }
+      await cleanUp(id, ok, tools, result);
+      if (error instanceof Mismatch || tools.signal.aborted) {
+        break;
+      }
+    }
+    const status = !ok ? "failed" : failures.length > 0 ? "passed after a retry" : "passed";
+    result.flows.push({
+      flow,
+      status,
+      seconds: Math.round((Date.now() - started) / 1000),
+      failures,
+    });
+    tools.say(`${flow}: ${status}`);
+  }
+  return result;
+}
+
+// Clerk's test mode takes any address with `+clerk_test`, sends no email, and
+// accepts one fixed code. example.com can belong to nobody.
+export function address(id: string): string {
+  return `e2e-${id}+clerk_test@example.com`;
+}
+
+// Maestro reads what it looks for as a regular expression.
+function pattern(text: string): string {
+  return text.replace(/[+.]/g, "\\$&");
+}
+
+// Runs both halves of a flow at once. The first failure stops the other half.
+// Returns the failure, or null.
+async function attempt(flow: FlowName, id: string, tools: SuiteTools): Promise<unknown> {
+  const halves = new AbortController();
+  const signal = AbortSignal.any([tools.signal, halves.signal]);
+  const { agent } = tools;
+  const machine = `e2e-${id}`;
+  try {
+    await tools.reset();
+    const { variables, work } = await FLOWS[flow]({ agent, machine, signal });
+    const app = tools.tap(
+      `${flow}.yaml`,
+      { EMAIL: address(id), EMAIL_PATTERN: pattern(address(id)), ...variables },
+      id,
+      signal,
+    );
+    const both = [app, work({ agent, machine, signal, appDone: app })];
+    try {
+      await Promise.all(both);
+    } catch (error) {
+      halves.abort();
+      await Promise.allSettled(both);
+      throw error;
+    }
+    return null;
+  } catch (error) {
+    return error;
+  }
+}
+
+// Deletes the attempt's account in the app, and checks Clerk when the key is
+// there. It runs after a stopped run too, so it takes no signal.
+async function cleanUp(id: string, ok: boolean, tools: SuiteTools, result: SuiteResult) {
+  const { clerk } = tools;
+  const email = address(id);
+  const failed = (what: string) => {
+    result.cleanupFailures.push(`${email}: ${what}`);
+    tools.say(`cleanup of ${email} failed: ${what}`);
+  };
+  let user: string | null = null;
+  if (clerk !== null) {
+    try {
+      user = await clerk.find(email);
+      if (user === null && ok) {
+        failed("Clerk never had this user, although the flow signed it up");
+      }
+    } catch (error) {
+      // Nobody can tell whether the user is still there.
+      result.usersLeft.push(email);
+      failed(message(error));
+    }
+  }
+  try {
+    await tools.tap("steps/delete-account.yaml", { SIGNED_UP: ok ? "yes" : "no" }, `${id}-cleanup`);
+  } catch (error) {
+    failed(message(error));
+  }
+  if (clerk === null) {
+    result.usersLeft.push(email);
+    return;
+  }
+  if (user === null && !ok) {
+    // Clerk can finish a sign-up after the app gave up on it. The app then holds
+    // no session, so the backend cannot delete that user.
+    try {
+      const late = await clerk.find(email);
+      if (late !== null) {
+        await clerk.remove(late);
+      }
+    } catch (error) {
+      if (!result.usersLeft.includes(email)) {
+        result.usersLeft.push(email);
+      }
+      failed(message(error));
+    }
+    return;
+  }
+  if (user !== null && !(await clerk.gone(user))) {
+    failed("the backend did not delete the Clerk user in time");
+    try {
+      await clerk.remove(user);
+    } catch (error) {
+      result.usersLeft.push(email);
+      failed(message(error));
+    }
+  }
+}

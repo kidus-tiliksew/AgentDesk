@@ -1,0 +1,27 @@
+# The runner's cleanup after every flow (component-mobile-app §Simulator suite
+# rule 7): deletes the flow's account in the app. After a flow that failed
+# before it signed in there is no account, and only sign-in shows.
+appId: sh.kidus.agentdesk
+---
+- launchApp:
+    stopApp: true
+    permissions: { all: unset }
+- extendedWaitUntil: { visible: "Settings|Email address.*|you@example.com", timeout: 120000 }
+- runFlow:
+    when: { true: "${SIGNED_UP == 'yes'}" }
+    commands:
+      - assertVisible: "Settings"
+- runFlow:
+    when: { visible: "Settings" }
+    commands:
+      - tapOn: "Settings"
+      - extendedWaitUntil: { visible: "Connections.*", timeout: 15000 }
+      - scrollUntilVisible: { element: "Account", direction: DOWN }
+      - tapOn: { text: "Account", index: -1 }
+      - extendedWaitUntil: { visible: "Delete Account", timeout: 15000 }
+      - tapOn: "Delete Account"
+      - extendedWaitUntil: { visible: "Delete your AgentDesk account.*", timeout: 10000 }
+      # The confirmation's own button. Android draws an alert's buttons in capitals.
+      - tapOn: { text: "(?i)delete account", index: -1 }
+      - extendedWaitUntil: { visible: "Your account is being deleted.*", timeout: 45000 }
+- assertVisible: "Email address.*|you@example.com"

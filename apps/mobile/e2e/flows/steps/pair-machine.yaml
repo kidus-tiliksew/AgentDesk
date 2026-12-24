@@ -1,0 +1,23 @@
+# Approves the agent's installer code from the inbox tab, and ends on the
+# connections list once the agent has collected its connection.
+appId: sh.kidus.agentdesk
+---
+- tapOn: "Settings"
+- extendedWaitUntil: { visible: "Connections.*", timeout: 15000 }
+- tapOn: "Connections.*"
+- extendedWaitUntil: { visible: "No machines connected", timeout: 20000 }
+- tapOn: { text: "Add machine", index: 0 }
+- extendedWaitUntil: { visible: "Installer code.*", timeout: 15000 }
+- tapOn: "Installer code.*"
+- inputText: ${CODE}
+- tapOn: "Find machine"
+- extendedWaitUntil: { visible: "wants to connect", timeout: 20000 }
+- assertVisible: "${MACHINE}"
+- assertVisible: "Claude Code"
+- takeScreenshot: machine-found
+- tapOn: "Approve"
+- extendedWaitUntil: { visible: "Machine approved", timeout: 20000 }
+- tapOn: "Done"
+# The list shows a connection only after the agent's poll has collected it.
+- extendedWaitUntil: { visible: "Claude Code on ${MACHINE}.*", timeout: 30000 }
+- takeScreenshot: machine-connected

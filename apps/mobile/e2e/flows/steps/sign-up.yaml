@@ -1,0 +1,20 @@
+# Creates an account with a new address and a Clerk test code, and ends on the
+# signed-in inbox. The runner has reset the app, so it opens on sign-in.
+appId: sh.kidus.agentdesk
+---
+- launchApp:
+    stopApp: true
+    permissions: { all: unset }
+# Android reads the placeholder in place of the label.
+- extendedWaitUntil: { visible: "Email address.*|you@example.com", timeout: 180000 }
+- tapOn: "Email address.*|you@example.com"
+- inputText: ${EMAIL}
+- extendedWaitUntil: { visible: ".*${EMAIL_PATTERN}.*", timeout: 15000 }
+- tapOn: "Continue"
+- extendedWaitUntil: { visible: "Check your email", timeout: 45000 }
+- extendedWaitUntil: { visible: "Code.*", timeout: 10000 }
+# The six boxes submit on the last digit.
+- inputText: "424242"
+# Only an account with no machine shows this, so the account is new.
+- extendedWaitUntil: { visible: "Connect your first machine", timeout: 60000 }
+- assertVisible: "Inbox.*"
