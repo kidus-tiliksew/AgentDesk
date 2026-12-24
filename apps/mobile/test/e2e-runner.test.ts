@@ -203,12 +203,13 @@ describe("the private copy and backend", () => {
     expect(
       baseEnv({
         PATH: "/bin",
+        PNPM_HOME: "/pnpm",
         CONVEX_DEPLOY_KEY: "x",
         CLERK_E2E_SECRET_KEY: "x",
         CLOUDFLARE_API_TOKEN: "x",
         EXPO_PUBLIC_POSTHOG_KEY: "x",
       }),
-    ).toEqual({ CI: "1", PATH: "/bin" });
+    ).toEqual({ CI: "1", PATH: "/bin", PNPM_HOME: "/pnpm" });
   });
 });
 

@@ -45,6 +45,8 @@ const PASSED = [
   "ANDROID_HOME",
   "DEVELOPER_DIR",
   "GRADLE_USER_HOME",
+  // Names the package store that the machine, or the workflow's cache, holds.
+  "PNPM_HOME",
 ];
 
 export function baseEnv(source: Variables = process.env): Env {
