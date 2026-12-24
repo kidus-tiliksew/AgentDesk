@@ -45,8 +45,11 @@ export function iosPhone(common: Common): Device {
     }
     return udid;
   };
-  const simctl = (args: string[], timeoutMs = TIMEOUTS.deviceCommand, stop = signal, file = log) =>
-    run("xcrun", ["simctl", ...args], { env, log: file, redactor, timeoutMs, signal: stop });
+  const simctl = (args: string[], timeoutMs = TIMEOUTS.deviceCommand) =>
+    run("xcrun", ["simctl", ...args], { env, log, redactor, timeoutMs, signal });
+  // Cleanup runs after a stopped run too, so the run's signal does not stop it.
+  const simctlAlways = (args: string[], file = log) =>
+    run("xcrun", ["simctl", ...args], { env, log: file, redactor, timeoutMs: TIMEOUTS.evidence });
 
   return {
     id,
@@ -80,20 +83,18 @@ export function iosPhone(common: Common): Device {
       }
     },
     async saveLog(file) {
-      await simctl(
+      await simctlAlways(
         [
           ...["spawn", id(), "log", "show", "--last", "10m", "--style", "compact"],
           ...["--predicate", 'process == "AgentDesk" AND messageType >= 16'],
         ],
-        TIMEOUTS.evidence,
-        undefined,
         file,
       );
     },
     async remove() {
       if (udid !== null) {
-        await simctl(["shutdown", udid], TIMEOUTS.evidence, undefined).catch(() => undefined);
-        await simctl(["delete", udid], TIMEOUTS.evidence, undefined);
+        await simctlAlways(["shutdown", udid]).catch(() => undefined);
+        await simctlAlways(["delete", udid]);
       }
     },
   };

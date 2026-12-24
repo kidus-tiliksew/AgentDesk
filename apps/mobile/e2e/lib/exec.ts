@@ -71,12 +71,27 @@ function signalGroup(child: ChildProcess, name: NodeJS.Signals): void {
   }
 }
 
+const unwritable = new Set<string>();
+
+// Adds a line to a log. A full disk must not end the suite before its cleanup,
+// so a failed write is reported once and the command goes on.
+function writeLog(file: string, line: string): void {
+  try {
+    appendFileSync(file, `${line}\n`);
+  } catch (error) {
+    if (!unwritable.has(file)) {
+      unwritable.add(file);
+      console.error(`e2e: ${file} is incomplete: ${(error as Error).message}`);
+    }
+  }
+}
+
 // Collects a stream's complete lines, cleans them, and logs them.
 function logLines(options: Common, onLine: (line: string) => void) {
   let rest = "";
   const write = (line: string) => {
     const clean = options.redactor.clean(line);
-    appendFileSync(options.log, `${clean}\n`);
+    writeLog(options.log, clean);
     onLine(clean);
   };
   return {
@@ -96,10 +111,7 @@ function logLines(options: Common, onLine: (line: string) => void) {
 
 function open(command: string, args: string[], options: Common, input: boolean) {
   const tail: string[] = [];
-  appendFileSync(
-    options.log,
-    `$ ${options.redactor.clean([basename(command), ...args].join(" "))}\n`,
-  );
+  writeLog(options.log, `$ ${options.redactor.clean([basename(command), ...args].join(" "))}`);
   const child = spawn(command, args, {
     cwd: options.cwd,
     env: options.env as NodeJS.ProcessEnv,

@@ -226,7 +226,7 @@ The command refuses `pk_live_` and `sk_live_` keys.
 ### What it does
 
 1. It copies the source to a temporary directory and works only there. It never reads or changes your `.env.local`, `.env`, or `apps/gateway/.dev.vars`.
-2. It builds the app with `AGENTDESK_E2E_BUILD=1`, which only allows HTTP to the local backend on Android. Never set that variable for another build. The next run reuses the build while the app's source, dependencies, tools, and public configuration stay the same. The builds are in `~/.cache/agentdesk-e2e`.
+2. It builds the app with `AGENTDESK_E2E_BUILD=1`, which lets the Android app use HTTP, so that it can reach the local backend. The setting covers every address, so never set that variable for another build. The next run reuses the build while the app's source, dependencies, tools, and public configuration stay the same. The builds are in `~/.cache/agentdesk-e2e`.
 3. It starts a local Convex deployment and a local gateway with a new service secret, and creates a new phone. This deployment stops a function after 30 seconds instead of one, so a pass does not show that a function is fast enough for a hosted deployment.
 4. It runs each flow on a cleared app. A flow that fails in the app runs once more with a new account. A wrong answer is never retried.
 5. It deletes each account in the app, and then stops and removes everything it started, also after a failure or Ctrl-C.
@@ -235,7 +235,7 @@ Clerk limits a development instance to 100 users by default. Without `CLERK_E2E_
 
 ### Results
 
-Each run writes `apps/mobile/e2e/output/<platform>-<run>/`, which Git ignores: `report.md`, `results.json`, the logs, and each attempt's screenshots. The report names each flow that passed only after a retry. The logs hold no token or key. The command exits with 0 when every flow passed and everything was cleaned up, 1 when not, 2 when it refused to start, and 130 when you stopped it.
+Each run writes `apps/mobile/e2e/output/<platform>-<run>/`, which Git ignores: `report.md`, `results.json`, the logs, and each attempt's screenshots. The report names each flow that passed only after a retry. The logs hold no token or key. The command exits with 0 when every flow passed and its cleanup succeeded, 1 when not, 2 when it refused to start, and 130 when you stopped it. Clerk users that a run without `CLERK_E2E_SECRET_KEY` leaves do not change the exit code. The report and `usersLeft` in `results.json` name them.
 
 A pass does not show push delivery, notification buttons, lock-screen behavior, or Face ID. Those need the [device check](#device-check-before-each-store-release) on physical phones.
 

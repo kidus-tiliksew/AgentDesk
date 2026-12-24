@@ -18,8 +18,9 @@ import { message, notRun, runSuite } from "./lib/suite.ts";
 import { createWorkspace, installPackages, sourceFiles } from "./lib/workspace.ts";
 
 // The simulator suite's command (component-mobile-app §Simulator suite). It
-// exits with 0 when every selected flow passed and everything it made is gone,
-// 1 when not, 2 when it refused to start, and 130 when it was stopped.
+// exits with 0 when every selected flow passed and its cleanup succeeded, 1 when
+// not, 2 when it refused to start, and 130 when it was stopped. Clerk users that
+// a run without the secret key leaves are in the report and do not fail it.
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repository = resolve(here, "../../..");

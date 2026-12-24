@@ -9,8 +9,8 @@ const projectId = process.env.EAS_PROJECT_ID?.trim();
 // failure (component-mobile-app §Notifications).
 const googleServicesFile = process.env.GOOGLE_SERVICES_JSON?.trim();
 // AGENTDESK_E2E_BUILD=1 marks the simulator suite's own build, which only
-// e2e/run makes. It allows HTTP to the suite's local backend on Android. iOS
-// needs no setting. Never set it for any other build: without it the resolved
+// e2e/run makes. It lets the Android app use HTTP, which the suite's local
+// backend needs. iOS needs no setting. Never set it for any other build: without it the resolved
 // configuration is the store build's (component-mobile-app §Simulator suite).
 const suiteBuild = process.env.AGENTDESK_E2E_BUILD === "1";
 

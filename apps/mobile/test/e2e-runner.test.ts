@@ -1,18 +1,26 @@
 /** @jest-environment node */
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { inputTypeSchema } from "../../../packages/contract/src/answers";
 import { Agent, type Decision, STARTS_PER_MINUTE } from "../e2e/agent";
 import { compareAnswers, FLOWS, Mismatch, QUESTIONS } from "../e2e/flows";
-import { androidTools } from "../e2e/lib/android";
+import { androidPhone, androidTools } from "../e2e/lib/android";
 import { checkLocalDeployment } from "../e2e/lib/backend";
 import { buildEnv, buildKey, checkBundle } from "../e2e/lib/build";
 import { clerkUsers } from "../e2e/lib/clerk";
 import { CLERK_PUBLISHABLE_KEY } from "../e2e/lib/config";
 import { baseEnv, run, start } from "../e2e/lib/exec";
-import { findRuntime } from "../e2e/lib/ios";
+import { findRuntime, iosPhone } from "../e2e/lib/ios";
 import { clerkIssuer, clerkSecretKey, parseArguments, readOptions } from "../e2e/lib/options";
 import { type Machine, preflight } from "../e2e/lib/preflight";
 import { Redactor } from "../e2e/lib/redact";
@@ -183,6 +191,11 @@ describe("the private copy and backend", () => {
       workspace.remove();
     }
     expect(existsSync(workspace.temp)).toBe(false);
+    // A copy that fails halfway leaves nothing.
+    const copies = () => readdirSync(tmpdir()).filter((name) => name.startsWith("agentdesk-e2e-"));
+    const before = copies();
+    expect(() => createWorkspace(repository, [...files, "gone.ts"])).toThrow("gone.ts");
+    expect(copies()).toEqual(before);
     expect(isPrivate("apps/mobile/.env.example")).toBe(false);
   });
 
@@ -276,6 +289,18 @@ describe("processes and logs", () => {
     await expect(run("no-such-tool", [], options)).rejects.toThrow("could not start");
   });
 
+  test("a log that cannot be written stops neither a command nor the cleanup", async () => {
+    const complaint = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const options = {
+      ...common(),
+      log: join(scratch, "missing", "log"),
+      env: baseEnv(),
+      timeoutMs: 10_000,
+    };
+    expect(await run("bash", ["-c", "echo one; echo two"], options)).toBe("one\ntwo\n");
+    expect(complaint).toHaveBeenCalledTimes(1);
+  });
+
   test("no secret reaches a log or an error", async () => {
     const options = { ...common(), env: baseEnv(), timeoutMs: 10_000 };
     options.redactor.add("generated-service-secret");
@@ -286,6 +311,59 @@ describe("processes and logs", () => {
       expect(text).toContain("[redacted]");
       expect(text).not.toMatch(/generated-service-secret|adc_|sk_test_/);
     }
+  });
+});
+
+describe("a stopped run", () => {
+  const { PATH, ANDROID_HOME } = process.env;
+  afterEach(() => {
+    process.env.PATH = PATH;
+    if (ANDROID_HOME === undefined) {
+      delete process.env.ANDROID_HOME;
+    } else {
+      process.env.ANDROID_HOME = ANDROID_HOME;
+    }
+  });
+  // Puts a stand-in for a tool on disk, which records how it is called.
+  const calls = () => readFileSync(join(scratch, "calls"), "utf8");
+  function tool(directory: string, name: string, body = "") {
+    mkdirSync(directory, { recursive: true });
+    const script = `#!/bin/bash\necho "$*" >> ${join(scratch, "calls")}\n${body}\n`;
+    writeFileSync(join(directory, name), script, { mode: 0o755 });
+  }
+
+  test("still removes the iPhone simulator", async () => {
+    const list = join(scratch, "list");
+    writeFileSync(list, runtimes("27.2", true));
+    const bin = join(scratch, "bin");
+    tool(bin, "xcrun", `case "$2" in list) cat ${list};; create) echo THE-UDID;; esac`);
+    process.env.PATH = `${bin}:${PATH}`;
+    const stop = new AbortController();
+    const phone = iosPhone({
+      logs: scratch,
+      version: "27.2",
+      runId: "r1",
+      redactor: new Redactor(),
+      signal: stop.signal,
+    });
+    await phone.boot();
+    stop.abort();
+    await expect(phone.install("app")).rejects.toThrow("stopped");
+    await phone.remove();
+    expect(calls()).toMatch(/simctl shutdown THE-UDID\nsimctl delete THE-UDID\n$/);
+  });
+
+  test("still reaches the Android phone to delete the account", async () => {
+    process.env.ANDROID_HOME = join(scratch, "sdk");
+    tool(join(scratch, "sdk", "platform-tools"), "adb");
+    const phone = androidPhone({
+      logs: scratch,
+      temp: scratch,
+      redactor: new Redactor(),
+      signal: AbortSignal.abort(),
+    });
+    await phone.ready();
+    expect(calls()).toMatch(/wait-for-device\n.*reverse tcp:3210 tcp:3210\n$/);
   });
 });
 
@@ -472,6 +550,11 @@ describe("the suite", () => {
     const left = await runSuite(["signup"], tools({}, { clerk: stuck }).value);
     expect(left.cleanupFailures).toEqual([expect.stringContaining("did not delete")]);
     expect(stuck.remove).toHaveBeenCalledWith("u1");
+    const unknown = clerk("u1", true);
+    unknown.find = async () => Promise.reject(new Error("Clerk answered 500"));
+    const unread = await runSuite(["signup"], tools({}, { clerk: unknown }).value);
+    expect(unread.cleanupFailures).toHaveLength(1);
+    expect(unread.usersLeft).toEqual([address("r1-signup-1")]);
   });
 
   test("no flows, or a flow that did not run, is not a pass", () => {

@@ -139,6 +139,8 @@ async function cleanUp(id: string, ok: boolean, tools: SuiteTools, result: Suite
         failed("Clerk never had this user, although the flow signed it up");
       }
     } catch (error) {
+      // Nobody can tell whether the user is still there.
+      result.usersLeft.push(email);
       failed(message(error));
     }
   }

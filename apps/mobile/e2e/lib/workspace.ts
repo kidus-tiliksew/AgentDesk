@@ -63,30 +63,31 @@ export async function sourceFiles(repository: string, common: Common): Promise<s
 
 export function createWorkspace(repository: string, files: string[]): Workspace {
   const temp = realpathSync(mkdtempSync(join(tmpdir(), "agentdesk-e2e-")));
+  const remove = () => rmSync(temp, { recursive: true, force: true, maxRetries: 3 });
   const root = join(temp, "source");
-  for (const path of files) {
-    const from = join(repository, path);
-    const to = join(root, path);
-    mkdirSync(dirname(to), { recursive: true });
-    if (lstatSync(from).isSymbolicLink()) {
-      symlinkSync(readlinkSync(from), to);
-    } else {
-      copyFileSync(from, to);
-    }
-  }
   const home = join(temp, "home");
-  mkdirSync(join(home, ".cache"), { recursive: true });
-  // The downloaded backend binary holds no state, so runs share it.
-  const binaries = join(homedir(), ".cache", "convex");
-  mkdirSync(binaries, { recursive: true });
-  symlinkSync(binaries, join(home, ".cache", "convex"));
-  return {
-    root,
-    files,
-    temp,
-    home,
-    remove: () => rmSync(temp, { recursive: true, force: true, maxRetries: 3 }),
-  };
+  try {
+    for (const path of files) {
+      const from = join(repository, path);
+      const to = join(root, path);
+      mkdirSync(dirname(to), { recursive: true });
+      if (lstatSync(from).isSymbolicLink()) {
+        symlinkSync(readlinkSync(from), to);
+      } else {
+        copyFileSync(from, to);
+      }
+    }
+    mkdirSync(join(home, ".cache"), { recursive: true });
+    // The downloaded backend binary holds no state, so runs share it.
+    const binaries = join(homedir(), ".cache", "convex");
+    mkdirSync(binaries, { recursive: true });
+    symlinkSync(binaries, join(home, ".cache", "convex"));
+  } catch (error) {
+    // For example, a file that went away since it was listed.
+    remove();
+    throw error;
+  }
+  return { root, files, temp, home, remove };
 }
 
 // Installs from the store that the checkout uses. Left to itself, pnpm would

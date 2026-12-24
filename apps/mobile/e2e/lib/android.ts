@@ -55,8 +55,11 @@ export function androidPhone(common: Common): Device {
   let emulator: Service | null = null;
   let ownsAdbServer = false;
   const id = () => `emulator-${port}`;
-  const adb = (args: string[], timeoutMs = TIMEOUTS.deviceCommand, stop = signal) =>
-    run(tools.adb, ["-s", id(), ...args], { env, log, redactor, timeoutMs, signal: stop });
+  const adb = (args: string[], timeoutMs = TIMEOUTS.deviceCommand) =>
+    run(tools.adb, ["-s", id(), ...args], { env, log, redactor, timeoutMs, signal });
+  // Cleanup runs after a stopped run too, so the run's signal does not stop it.
+  const adbAlways = (args: string[], timeoutMs: number) =>
+    run(tools.adb, ["-s", id(), ...args], { env, log, redactor, timeoutMs });
 
   return {
     id,
@@ -111,12 +114,11 @@ export function androidPhone(common: Common): Device {
       await adb(["shell", "settings", "put", "global", "hide_error_dialogs", "1"]);
     },
     async ready() {
-      // Cleanup needs the phone after a stopped run too, so no signal here.
-      await adb(["wait-for-device"], TIMEOUTS.evidence, undefined);
+      await adbAlways(["wait-for-device"], TIMEOUTS.evidence);
       // The phone's own 127.0.0.1 reaches the backend on this machine. A phone
       // that reconnects has lost this.
       const port = `tcp:${CONVEX_PORT}`;
-      await adb(["reverse", port, port], TIMEOUTS.evidence, undefined);
+      await adbAlways(["reverse", port, port], TIMEOUTS.evidence);
     },
     async install(app) {
       await adb(["install", "-r", app]);
@@ -146,8 +148,8 @@ export function androidPhone(common: Common): Device {
     async remove() {
       if (emulator !== null) {
         if (emulator.exited() === null) {
-          await adb(["reverse", "--remove-all"], TIMEOUTS.stop, undefined).catch(() => undefined);
-          await adb(["emu", "kill"], TIMEOUTS.stop, undefined).catch(() => undefined);
+          await adbAlways(["reverse", "--remove-all"], TIMEOUTS.stop).catch(() => undefined);
+          await adbAlways(["emu", "kill"], TIMEOUTS.stop).catch(() => undefined);
         }
         await emulator.stop();
       }

@@ -43,7 +43,9 @@ export const TIMEOUTS = {
   flow: 12 * MINUTE,
   // How long the agent waits for an answer after the app has sent the last one.
   answer: 30_000,
-  clerkDeletion: 60_000,
+  // The backend first asks Clerk one minute after the deletion, and again a
+  // minute after a failure.
+  clerkDeletion: 3 * MINUTE,
   evidence: MINUTE,
   stop: 10_000,
 };
