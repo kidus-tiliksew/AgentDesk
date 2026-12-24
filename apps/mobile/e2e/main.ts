@@ -11,7 +11,7 @@ import { baseEnv } from "./lib/exec.ts";
 import { iosPhone } from "./lib/ios.ts";
 import { maestroEnv, runMaestro } from "./lib/maestro.ts";
 import { type Options, readOptions, UsageError } from "./lib/options.ts";
-import { preflight, thisMachine } from "./lib/preflight.ts";
+import { describeTools, preflight, thisMachine } from "./lib/preflight.ts";
 import { Redactor } from "./lib/redact.ts";
 import { passed, type Report, writeReport } from "./lib/report.ts";
 import { message, notRun, runSuite } from "./lib/suite.ts";
@@ -47,7 +47,8 @@ async function main(options: Options): Promise<number> {
   }
   const common = { redactor, signal: stop.signal, log: join(logs, "setup.log") };
 
-  const { problems, tools } = await preflight(options, thisMachine(common));
+  const machine = thisMachine(common);
+  const problems = await preflight(options, machine);
   if (problems.length > 0) {
     console.error(["e2e: the suite did not start:", ...problems].join("\n- "));
     return stop.signal.aborted ? 130 : 2;
@@ -85,7 +86,11 @@ async function main(options: Options): Promise<number> {
     // The build ends before the backend and the phone start, so they do not
     // compete with it for memory.
     const { app, reused } = await step("Build the app", () =>
-      buildApp(workspace, options, tools, { redactor, signal: stop.signal, logs }),
+      buildApp(workspace, options, () => describeTools(options.platform, machine), {
+        redactor,
+        signal: stop.signal,
+        logs,
+      }),
     );
     if (reused) {
       say("Reused the build of the same source, tools, and configuration");

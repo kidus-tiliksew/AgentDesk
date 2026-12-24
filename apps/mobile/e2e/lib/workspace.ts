@@ -120,10 +120,19 @@ export function backendEnv(workspace: Workspace): Env {
   };
 }
 
+// The parts of this suite that decide how an app is built: the build steps, the
+// environment they get, and the copy and install they start from.
+const BUILD_RECIPE = ["build.ts", "exec.ts", "workspace.ts"].map(
+  (name) => `apps/mobile/e2e/lib/${name}`,
+);
+
 // What an app build depends on in the source: the app without its tests,
-// documentation, store files, and this suite, the workspace packages, the
+// documentation, and store files, the build recipe, the workspace packages, the
 // Convex function references, and the lockfile.
 export function affectsBuild(path: string): boolean {
+  if (BUILD_RECIPE.includes(path)) {
+    return true;
+  }
   if (path.startsWith("apps/mobile/")) {
     return !/^apps\/mobile\/(?:e2e|test|store)\/|\.md$/.test(path);
   }

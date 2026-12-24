@@ -18,10 +18,12 @@ export const CLERK_PUBLISHABLE_KEY = "pk_test_Z2VudWluZS1jaWNhZGEtNjgyOC5jbGVyay
 // The Android phone: an API level the app supports, on a Pixel profile.
 export const ANDROID_API = 35;
 export const ANDROID_PROFILE = "pixel_6";
+// The exact Xcode and iOS versions, so another installed version stops the run
+// instead of changing the test. E2E_XCODE and E2E_IOS_RUNTIME name others.
+export const XCODE = "27.2";
+export const IOS_RUNTIME = "27.2";
 // The oldest Xcode that builds the app (component-mobile-app §Stack).
 export const MIN_XCODE = 27;
-// The iPhone. E2E_IOS_RUNTIME selects another installed iOS version.
-export const IOS_RUNTIME = "27.2";
 export const IOS_DEVICE = "iPhone 17";
 export const MAESTRO_MAJOR = 2;
 

@@ -18,9 +18,9 @@ type Common = Pick<RunOptions, "redactor" | "signal"> & {
   runId: string;
 };
 
-// The installed runtime of an iOS version that can run the suite's iPhone, from
-// `simctl list runtimes --json`, or null. Xcode can hold two runtimes of one
-// version, one of them for a single other model.
+// The installed runtime of exactly this iOS version that can run the suite's
+// iPhone, from `simctl list runtimes --json`, or null. Xcode can hold two
+// runtimes of one version, one of them for a single other model.
 export function findRuntime(list: string, version: string): string | null {
   const { runtimes } = JSON.parse(list) as { runtimes: Runtime[] };
   const found = runtimes.find(
@@ -28,15 +28,29 @@ export function findRuntime(list: string, version: string): string | null {
       runtime.isAvailable &&
       runtime.identifier.includes(".SimRuntime.iOS-") &&
       runtime.supportedDeviceTypes.some(({ name }) => name === IOS_DEVICE) &&
-      (runtime.version === version || runtime.version.startsWith(`${version}.`)),
+      runtime.version === version,
   );
   return found?.identifier ?? null;
+}
+
+// The ids of every simulator with a name, from `simctl list devices --json`.
+export function findDevices(list: string, name: string): string[] {
+  const { devices } = JSON.parse(list) as {
+    devices: Record<string, { name: string; udid: string }[]>;
+  };
+  return Object.values(devices)
+    .flat()
+    .filter((device) => device.name === name)
+    .map(({ udid }) => udid);
 }
 
 export function iosPhone(common: Common): Device {
   const { redactor, signal } = common;
   const env = baseEnv();
   const log = join(common.logs, "device.log");
+  // No other simulator has this name.
+  const name = `agentdesk-e2e-${common.runId}`;
+  let creating = false;
   let udid: string | null = null;
   let app: string | null = null;
   const id = () => {
@@ -48,8 +62,8 @@ export function iosPhone(common: Common): Device {
   const simctl = (args: string[], timeoutMs = TIMEOUTS.deviceCommand) =>
     run("xcrun", ["simctl", ...args], { env, log, redactor, timeoutMs, signal });
   // Cleanup runs after a stopped run too, so the run's signal does not stop it.
-  const simctlAlways = (args: string[], file = log) =>
-    run("xcrun", ["simctl", ...args], { env, log: file, redactor, timeoutMs: TIMEOUTS.evidence });
+  const simctlAlways = (args: string[], timeoutMs = TIMEOUTS.evidence, file = log) =>
+    run("xcrun", ["simctl", ...args], { env, log: file, redactor, timeoutMs });
 
   return {
     id,
@@ -60,13 +74,15 @@ export function iosPhone(common: Common): Device {
           `No iOS ${common.version} simulator runtime for an ${IOS_DEVICE} is installed.`,
         );
       }
-      const created = await simctl([
-        "create",
-        `agentdesk-e2e-${common.runId}`,
-        IOS_DEVICE,
-        runtime,
-      ]);
-      udid = created.trim().split("\n").at(-1) ?? null;
+      // A stop lets the creation finish, because a simulator that exists must
+      // have a known id to be removed.
+      creating = true;
+      const created = await simctlAlways(
+        ["create", name, IOS_DEVICE, runtime],
+        TIMEOUTS.deviceCommand,
+      );
+      udid = created.trim().split("\n").at(-1) || null;
+      signal?.throwIfAborted();
       await simctl(["bootstatus", id(), "-b"], TIMEOUTS.deviceBoot);
     },
     async install(path) {
@@ -88,13 +104,19 @@ export function iosPhone(common: Common): Device {
           ...["spawn", id(), "log", "show", "--last", "10m", "--style", "compact"],
           ...["--predicate", 'process == "AgentDesk" AND messageType >= 16'],
         ],
+        TIMEOUTS.evidence,
         file,
       );
     },
     async remove() {
-      if (udid !== null) {
-        await simctlAlways(["shutdown", udid]).catch(() => undefined);
-        await simctlAlways(["delete", udid]);
+      let ids = udid === null ? [] : [udid];
+      if (udid === null && creating) {
+        // The creation failed or took too long, and can still have made one.
+        ids = findDevices(await simctlAlways(["list", "devices", "--json"]), name);
+      }
+      for (const device of ids) {
+        await simctlAlways(["shutdown", device]).catch(() => undefined);
+        await simctlAlways(["delete", device]);
       }
     },
   };

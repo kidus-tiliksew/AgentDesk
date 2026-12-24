@@ -77,13 +77,15 @@ jobs:
           name: android
           path: apps/mobile/e2e/output/
 
-  # Xcode is selected by path and the iOS runtime by version, so an image change
-  # fails the job instead of changing the test.
+  # Xcode is selected by path. The suite then compares the exact versions of Xcode
+  # and of the iOS runtime with these, so an image change fails the job before it
+  # builds, instead of changing the test.
   ios:
     runs-on: xcode-27
     timeout-minutes: 100
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      E2E_XCODE: "27.2"
       E2E_IOS_RUNTIME: "27.2"
     steps:
       - name: Check out repository

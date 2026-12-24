@@ -213,20 +213,21 @@ The command checks all of this first, and names everything that is missing.
 
 - **Both platforms:** Git, pnpm, Node 22.18 or a later Node 22, JDK 17 or later, and [Maestro](https://maestro.dev) 2 on `PATH`. The workflow pins the Maestro version. Ports 3210, 3211, and 8787 must be free, so stop `pnpm dev`. The run needs the internet for packages and for Clerk.
 - **Android:** `unzip`, `ANDROID_HOME`, and the SDK packages `platform-tools`, `emulator`, `cmdline-tools;latest`, and `system-images;android-35;default;x86_64` (`arm64-v8a` on an ARM machine). Linux also needs read and write access to `/dev/kvm`.
-- **iOS:** a Mac with Xcode 27 or later, CocoaPods, and the iOS 27.2 simulator runtime.
+- **iOS:** a Mac with Xcode 27.2 selected, CocoaPods, and the iOS 27.2 simulator runtime. Both versions must match exactly, so `27.2.1` does not pass for `27.2`.
 
 | Variable | Use |
 | --- | --- |
 | `CLERK_E2E_SECRET_KEY` | Optional. The `sk_test_` key of the Clerk development instance. With it, the private backend deletes each test user from Clerk, and the run checks that the user is gone. |
 | `CLERK_E2E_PUBLISHABLE_KEY` | Optional. Another Clerk development instance, set up as in section 2 and in test mode. |
-| `E2E_IOS_RUNTIME` | Optional. Another installed iOS version, for example `27.0`. |
+| `E2E_XCODE` | Optional. The exact version of the Xcode that you selected, `27.0` or later, for example `27.3`. |
+| `E2E_IOS_RUNTIME` | Optional. The exact version of another installed iOS runtime, for example `27.0`. |
 
 The command refuses `pk_live_` and `sk_live_` keys.
 
 ### What it does
 
 1. It copies the source to a temporary directory and works only there. It never reads or changes your `.env.local`, `.env`, or `apps/gateway/.dev.vars`.
-2. It builds the app with `AGENTDESK_E2E_BUILD=1`, which lets the Android app use HTTP, so that it can reach the local backend. The setting covers every address, so never set that variable for another build. The next run reuses the build while the app's source, lockfile, public configuration, JDK, and Xcode stay the same. It does not notice an Android SDK package that you updated in place, another CocoaPods version, or a change to `e2e/lib/build.ts`. Delete `~/.cache/agentdesk-e2e` after such a change.
+2. It builds the app with `AGENTDESK_E2E_BUILD=1`, which lets the Android app use HTTP, so that it can reach the local backend. The setting covers every address, so never set that variable for another build. The next run reuses the build only while all of these stay the same: the app's source, the lockfile, the build steps in `e2e/lib/`, the public configuration, and the native tools. The tools are Node, and for Android the JDK and each installed SDK package that a build uses, with its revision. For iOS they are Xcode with its build number, and CocoaPods. A new release of a pod that the podspecs allow does not start a new build. The builds are in `~/.cache/agentdesk-e2e`, and you can delete them at any time.
 3. It starts a local Convex deployment and a local gateway with a new service secret, and creates a new phone. This deployment stops a function after 30 seconds instead of one, so a pass does not show that a function is fast enough for a hosted deployment.
 4. It runs each flow on a cleared app. A flow that fails in the app runs once more with a new account. A wrong answer is never retried.
 5. It deletes each account in the app, and then stops and removes everything it started, also after a failure or Ctrl-C.

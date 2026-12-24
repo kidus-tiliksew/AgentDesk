@@ -1,4 +1,4 @@
-import { CLERK_PUBLISHABLE_KEY, IOS_RUNTIME } from "./config.ts";
+import { CLERK_PUBLISHABLE_KEY, IOS_RUNTIME, MIN_XCODE, XCODE } from "./config.ts";
 import type { Variables } from "./exec.ts";
 
 // The command's arguments and environment. Everything here is checked before
@@ -17,6 +17,7 @@ export type Options = {
   // The instance's Frontend API origin, which issues its session tokens.
   clerkIssuer: string;
   clerkSecretKey: string | null;
+  xcode: string;
   iosRuntime: string;
 };
 
@@ -73,12 +74,23 @@ export function clerkSecretKey(value: string | undefined): string | null {
   return key;
 }
 
+// An Apple version from the environment, or the suite's pin.
+function appleVersion(env: Variables, name: string, pin: string): string {
+  const version = env[name]?.trim() || pin;
+  if (!/^\d+\.\d+(?:\.\d+)?$/.test(version)) {
+    throw new UsageError(`${name} must be an exact version such as ${pin}.`);
+  }
+  return version;
+}
+
 export function readOptions(args: string[], env: Variables): Options {
   const { platform, flows } = parseArguments(args);
   const clerkPublishableKey = env.CLERK_E2E_PUBLISHABLE_KEY?.trim() || CLERK_PUBLISHABLE_KEY;
-  const iosRuntime = env.E2E_IOS_RUNTIME?.trim() || IOS_RUNTIME;
-  if (!/^\d+\.\d+$/.test(iosRuntime)) {
-    throw new UsageError("E2E_IOS_RUNTIME must be an iOS version such as 27.2.");
+  const xcode = appleVersion(env, "E2E_XCODE", XCODE);
+  if (Number.parseInt(xcode, 10) < MIN_XCODE) {
+    throw new UsageError(
+      `E2E_XCODE must be ${MIN_XCODE}.0 or later. Older versions cannot build the app.`,
+    );
   }
   return {
     platform,
@@ -86,6 +98,7 @@ export function readOptions(args: string[], env: Variables): Options {
     clerkPublishableKey,
     clerkIssuer: clerkIssuer(clerkPublishableKey),
     clerkSecretKey: clerkSecretKey(env.CLERK_E2E_SECRET_KEY),
-    iosRuntime,
+    xcode,
+    iosRuntime: appleVersion(env, "E2E_IOS_RUNTIME", IOS_RUNTIME),
   };
 }

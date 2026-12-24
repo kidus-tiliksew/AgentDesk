@@ -16,13 +16,13 @@ import { Agent, type Decision, STARTS_PER_MINUTE } from "../e2e/agent";
 import { compareAnswers, FLOWS, Mismatch, QUESTIONS } from "../e2e/flows";
 import { androidPhone, androidTools } from "../e2e/lib/android";
 import { checkLocalDeployment } from "../e2e/lib/backend";
-import { buildEnv, buildKey, checkBundle } from "../e2e/lib/build";
+import { buildApp, buildEnv, buildKey, checkBundle } from "../e2e/lib/build";
 import { clerkUsers } from "../e2e/lib/clerk";
 import { CLERK_PUBLISHABLE_KEY } from "../e2e/lib/config";
 import { baseEnv, run, start } from "../e2e/lib/exec";
-import { findRuntime, iosPhone } from "../e2e/lib/ios";
+import { findDevices, findRuntime, iosPhone } from "../e2e/lib/ios";
 import { clerkIssuer, clerkSecretKey, parseArguments, readOptions } from "../e2e/lib/options";
-import { type Machine, preflight } from "../e2e/lib/preflight";
+import { describeTools, type Machine, preflight } from "../e2e/lib/preflight";
 import { Redactor } from "../e2e/lib/redact";
 import { describe as describeReport, passed, type Report } from "../e2e/lib/report";
 import { address, runSuite, type SuiteTools } from "../e2e/lib/suite";
@@ -107,6 +107,8 @@ describe("the checks before a run", () => {
     env: { ANDROID_HOME: "/sdk" },
     has: () => true,
     exists: () => true,
+    list: () => [],
+    read: () => null,
     kvm: () => true,
     portInUse: async () => false,
     output: async (command) =>
@@ -118,16 +120,16 @@ describe("the checks before a run", () => {
       })[command] ?? "",
     ...overrides,
   });
-  const android = { platform: "android", iosRuntime: "27.2" } as const;
-  const ios = { platform: "ios", iosRuntime: "27.2" } as const;
+  const android = { platform: "android", xcode: "27.2", iosRuntime: "27.2" } as const;
+  const ios = { platform: "ios", xcode: "27.2", iosRuntime: "27.2" } as const;
 
   test("pass on a complete machine", async () => {
-    expect((await preflight(android, machine())).problems).toEqual([]);
-    expect((await preflight(ios, machine({ os: "darwin" }))).problems).toEqual([]);
+    expect(await preflight(android, machine())).toEqual([]);
+    expect(await preflight(ios, machine({ os: "darwin" }))).toEqual([]);
   });
 
   test("name everything that is missing at once", async () => {
-    const { problems } = await preflight(
+    const problems = await preflight(
       android,
       machine({
         has: (command) => command !== "maestro" && command !== "pnpm",
@@ -139,7 +141,7 @@ describe("the checks before a run", () => {
     expect(problems.join("\n")).toMatch(
       /^pnpm is missing.*maestro is missing.*android-35;default.*\/dev\/kvm.*Port 8787 is in use/s,
     );
-    expect((await preflight(android, machine({ env: {} }))).problems).toEqual([
+    expect(await preflight(android, machine({ env: {} }))).toEqual([
       expect.stringContaining("ANDROID_HOME"),
     ]);
   });
@@ -148,22 +150,101 @@ describe("the checks before a run", () => {
     const old = machine({
       output: async (command) => (command === "java" ? "openjdk 11.0.2" : "1.39.0"),
     });
-    expect((await preflight(android, old)).problems).toEqual([
+    expect(await preflight(android, old)).toEqual([
       expect.stringContaining("JDK 17"),
       expect.stringContaining("Maestro 2"),
     ]);
-    expect((await preflight(ios, machine())).problems).toEqual(["The iOS simulator needs a Mac."]);
-    expect(
-      (await preflight({ ...ios, iosRuntime: "27.4" }, machine({ os: "darwin" }))).problems,
-    ).toEqual([expect.stringContaining("iOS 27.4")]);
+    expect(await preflight(ios, machine())).toEqual(["The iOS simulator needs a Mac."]);
+    expect(await preflight({ ...ios, iosRuntime: "27.4" }, machine({ os: "darwin" }))).toEqual([
+      expect.stringContaining("iOS 27.4"),
+    ]);
   });
 
-  test("an iOS version matches only an available runtime of that version", () => {
-    expect(findRuntime(runtimes("27.2.1", true), "27.2")).toBe("x.SimRuntime.iOS-27-2");
+  test("an iOS version matches only an available runtime of exactly that version", () => {
+    expect(findRuntime(runtimes("27.2", true), "27.2")).toBe("x.SimRuntime.iOS-27-2");
     // Only the runtime for another model is installed.
     expect(findRuntime(runtimes("27.2", true, "iPhone Duo"), "27.2")).toBeNull();
     expect(findRuntime(runtimes("27.2", false), "27.2")).toBeNull();
-    expect(findRuntime(runtimes("27.20", true), "27.2")).toBeNull();
+    for (const other of ["27.2.1", "27.20", "27.0"]) {
+      expect(findRuntime(runtimes(other, true), "27.2")).toBeNull();
+    }
+    // The pinned version wins although a patch release comes first in the list.
+    const runtime = (version: string) => ({
+      identifier: `x.SimRuntime.iOS-${version.replaceAll(".", "-")}`,
+      version,
+      isAvailable: true,
+      supportedDeviceTypes: [{ name: "iPhone 17" }],
+    });
+    const both = JSON.stringify({ runtimes: [runtime("27.2.1"), runtime("27.2")] });
+    expect(findRuntime(both, "27.2")).toBe("x.SimRuntime.iOS-27-2");
+    expect(findRuntime(both, "27.2.1")).toBe("x.SimRuntime.iOS-27-2-1");
+  });
+
+  test("refuse an Xcode or an iOS version other than the selected one", async () => {
+    const mac = (xcode: string, runtime: string) =>
+      machine({
+        os: "darwin",
+        output: async (command) =>
+          ({
+            java: "openjdk 17.0.9",
+            maestro: "2.14.0",
+            xcodebuild: `Xcode ${xcode}\nBuild version 27C47`,
+            xcrun: runtimes(runtime, true),
+          })[command] ?? "",
+      });
+    expect(await preflight(ios, mac("27.2", "27.2"))).toEqual([]);
+    for (const xcode of ["27.3", "27.2.1", "27.20", "28.0"]) {
+      expect(await preflight(ios, mac(xcode, "27.2"))).toEqual([
+        expect.stringContaining(`Xcode is version ${xcode}. Select Xcode 27.2`),
+      ]);
+    }
+    expect(await preflight(ios, mac("27.2", "27.2.1"))).toEqual([
+      expect.stringContaining("iOS 27.2 simulator runtime"),
+    ]);
+    const other = { ...ios, xcode: "27.3", iosRuntime: "27.2.1" };
+    expect(await preflight(other, mac("27.3", "27.2.1"))).toEqual([]);
+  });
+
+  test("the versions come from the pins or from exact versions in the environment", () => {
+    expect(readOptions(["ios"], {})).toMatchObject({ xcode: "27.2", iosRuntime: "27.2" });
+    expect(readOptions(["ios"], { E2E_XCODE: "27.3", E2E_IOS_RUNTIME: "27.2.1" })).toMatchObject({
+      xcode: "27.3",
+      iosRuntime: "27.2.1",
+    });
+    expect(() => readOptions(["ios"], { E2E_XCODE: "27" })).toThrow("exact version");
+    expect(() => readOptions(["ios"], { E2E_XCODE: "26.4" })).toThrow("27.0 or later");
+    expect(() => readOptions(["ios"], { E2E_IOS_RUNTIME: "latest" })).toThrow("exact version");
+  });
+
+  test("a build's tools include the exact versions of all that builds it", async () => {
+    const revisions: Record<string, string> = {
+      "/sdk/ndk/27.1.1/source.properties": "Pkg.Revision = 27.1.1",
+      "/sdk/platforms/android-36/source.properties": "Pkg.Revision=2",
+    };
+    const sdk = machine({
+      list: (path) => ({ "/sdk/ndk": ["27.1.1"], "/sdk/platforms": ["android-36"] })[path] ?? [],
+      read: (path) => revisions[path] ?? null,
+    });
+    const before = await describeTools("android", sdk);
+    expect(before).toContain("openjdk 17.0.9");
+    // An SDK package that is updated in place keeps its directory.
+    revisions["/sdk/platforms/android-36/source.properties"] = "Pkg.Revision=3";
+    expect(await describeTools("android", sdk)).not.toBe(before);
+
+    const mac = (pods: string, build: string) =>
+      describeTools(
+        "ios",
+        machine({
+          output: async (command) =>
+            command === "pod" ? pods : `Xcode 27.2\nBuild version ${build}`,
+        }),
+      );
+    const tools = new Set([
+      await mac("1.17.0", "27B52"),
+      await mac("1.17.1", "27B52"),
+      await mac("1.17.0", "27B53"),
+    ]);
+    expect(tools.size).toBe(3);
   });
 });
 
@@ -251,7 +332,67 @@ describe("the app build", () => {
     expect(affectsBuild("apps/mobile/src/button.tsx")).toBe(true);
     expect(affectsBuild("convex/decisions/refs.ts")).toBe(true);
     expect(affectsBuild("pnpm-lock.yaml")).toBe(true);
+    expect(affectsBuild("apps/mobile/e2e/lib/build.ts")).toBe(true);
+    expect(affectsBuild("apps/mobile/e2e/lib/suite.ts")).toBe(false);
     expect(affectsBuild("apps/mobile/e2e/flows/pair.yaml")).toBe(false);
+  });
+
+  test("an app is built again when its source, recipe, or tools change", async () => {
+    const root = join(scratch, "copy");
+    const recipe = "apps/mobile/e2e/lib/build.ts";
+    const files = ["apps/mobile/src/a.ts", recipe];
+    for (const file of files) {
+      mkdirSync(join(root, file, ".."), { recursive: true });
+      writeFileSync(join(root, file), "one");
+    }
+    // Stand-ins for Expo, Gradle, and unzip. Each build makes another app.
+    const executable = (path: string, body: string) => {
+      mkdirSync(join(path, ".."), { recursive: true });
+      writeFileSync(path, `#!/bin/bash\nset -e\n${body}\n`, { mode: 0o755 });
+    };
+    const gradle = join(scratch, "gradlew");
+    executable(
+      gradle,
+      `out=app/build/outputs/apk/release; mkdir -p $out; echo x >> ${join(scratch, "builds")}; cp ${join(scratch, "builds")} $out/app-release.apk; touch ${join(scratch, "installed")}`,
+    );
+    executable(
+      join(root, "apps/mobile/node_modules/.bin/expo"),
+      `mkdir -p android; cp ${gradle} android/gradlew`,
+    );
+    executable(
+      join(scratch, "bin/unzip"),
+      `mkdir -p "$6/assets"; echo http://127.0.0.1:3210 > "$6/assets/index.android.bundle"`,
+    );
+    const { HOME, PATH } = process.env;
+    process.env.HOME = join(scratch, "home");
+    process.env.PATH = `${join(scratch, "bin")}:${PATH}`;
+    try {
+      const workspace = { root, files, temp: scratch, home: scratch, remove: () => undefined };
+      const settings = readOptions(["android"], {});
+      let jdk = "17.0.9";
+      // Like Gradle, the first build installs an SDK package.
+      const tools = async () => `${jdk} ${existsSync(join(scratch, "installed"))}`;
+      const build = async () => {
+        const { app, reused } = await buildApp(workspace, settings, tools, {
+          redactor: new Redactor(),
+          logs: scratch,
+        });
+        return { reused, builds: readFileSync(app, "utf8").length / 2 };
+      };
+      expect(await build()).toEqual({ reused: false, builds: 1 });
+      expect(await build()).toEqual({ reused: true, builds: 1 });
+      jdk = "17.0.10";
+      expect(await build()).toEqual({ reused: false, builds: 2 });
+      expect(await build()).toEqual({ reused: true, builds: 2 });
+      writeFileSync(join(root, recipe), "two");
+      expect(await build()).toEqual({ reused: false, builds: 3 });
+      writeFileSync(join(root, "apps/mobile/src/a.ts"), "two");
+      expect(await build()).toEqual({ reused: false, builds: 4 });
+      expect(await build()).toEqual({ reused: true, builds: 4 });
+    } finally {
+      process.env.HOME = HOME;
+      process.env.PATH = PATH;
+    }
   });
 
   test("must embed JavaScript for the private backend", () => {
@@ -332,25 +473,67 @@ describe("a stopped run", () => {
     writeFileSync(join(directory, name), script, { mode: 0o755 });
   }
 
-  test("still removes the iPhone simulator", async () => {
-    const list = join(scratch, "list");
-    writeFileSync(list, runtimes("27.2", true));
+  // An iPhone whose `xcrun simctl` is a stand-in. `create` is what that command
+  // does. The list of devices holds one simulator of this run and one of another.
+  function fakeIphone(create: string, signal: AbortSignal) {
     const bin = join(scratch, "bin");
-    tool(bin, "xcrun", `case "$2" in list) cat ${list};; create) echo THE-UDID;; esac`);
+    writeFileSync(join(scratch, "runtimes"), runtimes("27.2", true));
+    writeFileSync(
+      join(scratch, "devices"),
+      JSON.stringify({
+        devices: {
+          "iOS-27-0": [{ name: "agentdesk-e2e-r2", udid: "ANOTHER-RUN" }],
+          "iOS-27-2": [{ name: "agentdesk-e2e-r1", udid: "THE-UDID" }],
+        },
+      }),
+    );
+    tool(bin, "xcrun", `case "$2" in list) cat ${scratch}/$3;; create) ${create};; esac`);
     process.env.PATH = `${bin}:${PATH}`;
-    const stop = new AbortController();
-    const phone = iosPhone({
+    return iosPhone({
       logs: scratch,
       version: "27.2",
       runId: "r1",
       redactor: new Redactor(),
-      signal: stop.signal,
+      signal,
     });
+  }
+  const until = async (condition: () => boolean) => {
+    while (!condition()) {
+      await new Promise((settle) => setTimeout(settle, 20));
+    }
+  };
+
+  test("still removes the iPhone simulator", async () => {
+    const stop = new AbortController();
+    const phone = fakeIphone("echo THE-UDID", stop.signal);
     await phone.boot();
     stop.abort();
     await expect(phone.install("app")).rejects.toThrow("stopped");
     await phone.remove();
     expect(calls()).toMatch(/simctl shutdown THE-UDID\nsimctl delete THE-UDID\n$/);
+  });
+
+  test("still removes a simulator that was being created", async () => {
+    const stop = new AbortController();
+    const made = join(scratch, "made");
+    const phone = fakeIphone(`touch ${made}; sleep 0.5; echo THE-UDID`, stop.signal);
+    const boot = phone.boot();
+    boot.catch(() => undefined);
+    await until(() => existsSync(made));
+    stop.abort();
+    await expect(boot).rejects.toThrow();
+    await phone.remove();
+    expect(calls()).not.toContain("bootstatus");
+    expect(calls()).toMatch(/simctl shutdown THE-UDID\nsimctl delete THE-UDID\n$/);
+  });
+
+  test("finds a simulator by its name when its creation reports no id", async () => {
+    const phone = fakeIphone("exit 1", new AbortController().signal);
+    await expect(phone.boot()).rejects.toThrow("exited with 1");
+    await phone.remove();
+    expect(calls()).toMatch(/simctl shutdown THE-UDID\nsimctl delete THE-UDID\n$/);
+    expect(calls()).not.toContain("ANOTHER-RUN");
+    expect(findDevices(JSON.stringify({ devices: {} }), "agentdesk-e2e-r1")).toEqual([]);
   });
 
   test("still reaches the Android phone, but never another one at its address", async () => {

@@ -40,7 +40,7 @@ export function buildEnv(
 }
 
 // A finished build is reused only for the same platform, source, dependencies,
-// native tools, and public configuration.
+// build recipe, native tools, and public configuration.
 export function buildKey(
   platform: Platform,
   options: Pick<Options, "clerkPublishableKey">,
@@ -69,16 +69,18 @@ export function checkBundle(bundle: Buffer): void {
 export async function buildApp(
   workspace: Workspace,
   options: Options,
-  tools: string,
+  // Describes the native tools as they are now.
+  describeTools: () => Promise<string>,
   common: Common,
 ): Promise<{ app: string; reused: boolean }> {
   const { platform } = options;
-  const key = buildKey(platform, options, hashSource(workspace.root, workspace.files), tools);
+  const source = hashSource(workspace.root, workspace.files);
   const name = platform === "android" ? "AgentDesk.apk" : "AgentDesk.app";
-  const directory = join(cacheRoot(), `${platform}-${key}`);
-  const cached = join(directory, name);
-  if (existsSync(cached)) {
-    return { app: cached, reused: true };
+  const locate = async () =>
+    join(cacheRoot(), `${platform}-${buildKey(platform, options, source, await describeTools())}`);
+  const existing = join(await locate(), name);
+  if (existsSync(existing)) {
+    return { app: existing, reused: true };
   }
 
   const mobile = join(workspace.root, "apps/mobile");
@@ -96,18 +98,20 @@ export async function buildApp(
   const built =
     platform === "android" ? await buildAndroid(mobile, context) : await buildIos(mobile, context);
 
-  // A half-copied build never gets the final name. Only the newest build of a
-  // platform stays, because each one is large.
+  // Gradle installs SDK packages that the build needs, so the tools are
+  // described again. A half-copied build never gets the final name. Only the
+  // newest build of a platform stays, because each one is large.
+  const directory = await locate();
   mkdirSync(cacheRoot(), { recursive: true });
   const partial = `${directory}.${process.pid}`;
   cpSync(built, join(partial, name), { recursive: true, verbatimSymlinks: true });
   for (const entry of readdirSync(cacheRoot())) {
-    if (entry.startsWith(`${platform}-`) && entry !== `${platform}-${key}.${process.pid}`) {
+    if (entry.startsWith(`${platform}-`) && join(cacheRoot(), entry) !== partial) {
       rmSync(join(cacheRoot(), entry), { recursive: true, force: true });
     }
   }
   renameSync(partial, directory);
-  return { app: cached, reused: false };
+  return { app: join(directory, name), reused: false };
 }
 
 type BuildContext = Omit<RunOptions, "timeoutMs">;
