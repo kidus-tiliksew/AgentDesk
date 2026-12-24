@@ -7,9 +7,10 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { inputTypeSchema } from "../../../packages/contract/src/answers";
 import { Agent, type Decision, STARTS_PER_MINUTE } from "../e2e/agent";
@@ -31,9 +32,23 @@ import { affectsBuild, createWorkspace, isPrivate, sourceFiles } from "../e2e/li
 // The simulator suite's own rules (component-mobile-app §Simulator suite),
 // without a phone, a backend, or a network.
 
+// These tests neither touch this machine nor depend on it. The suite caches
+// builds in the home directory, and Jest's copy of process.env does not change
+// what os.homedir() returns, so each test gets its own home here. The ports that
+// look busy to the Android phone are the ones a test names.
+let mockHome = "";
+let mockBusyPorts: number[] = [];
+jest.mock("node:os", () => ({ ...jest.requireActual("node:os"), homedir: () => mockHome }));
+jest.mock("../e2e/lib/backend", () => ({
+  ...jest.requireActual("../e2e/lib/backend"),
+  portInUse: async (port: number) => mockBusyPorts.includes(port),
+}));
+
 let scratch: string;
 beforeEach(() => {
   scratch = mkdtempSync(join(tmpdir(), "e2e-test-"));
+  mockHome = join(scratch, "home");
+  mockBusyPorts = [];
 });
 afterEach(() => {
   rmSync(scratch, { recursive: true, force: true });
@@ -365,8 +380,17 @@ describe("the app build", () => {
       join(scratch, "bin/unzip"),
       `mkdir -p "$6/assets"; echo http://127.0.0.1:3210 > "$6/assets/index.android.bundle"`,
     );
-    const { HOME, PATH } = process.env;
-    process.env.HOME = join(scratch, "home");
+    // The builds in a home directory, with their sizes and times.
+    const cachedBuilds = (home: string) => {
+      const builds = join(home, ".cache/agentdesk-e2e/builds");
+      return (existsSync(builds) ? readdirSync(builds, { recursive: true }) : []).map((entry) => {
+        const { size, mtimeMs } = statSync(join(builds, String(entry)));
+        return `${entry} ${size} ${mtimeMs}`;
+      });
+    };
+    const developer = jest.requireActual<typeof import("node:os")>("node:os").homedir();
+    const developerBuilds = cachedBuilds(developer);
+    const { PATH } = process.env;
     process.env.PATH = `${join(scratch, "bin")}:${PATH}`;
     try {
       const workspace = { root, files, temp: scratch, home: scratch, remove: () => undefined };
@@ -379,6 +403,7 @@ describe("the app build", () => {
           redactor: new Redactor(),
           logs: scratch,
         });
+        expect(app.startsWith(scratch)).toBe(true);
         return { reused, builds: readFileSync(app, "utf8").length / 2 };
       };
       expect(await build()).toEqual({ reused: false, builds: 1 });
@@ -400,8 +425,10 @@ describe("the app build", () => {
       });
       jdk = "19";
       expect(await build()).toEqual({ reused: false, builds: 6 });
+      // The cache was the test's own, and the developer's builds are as before.
+      expect(cachedBuilds(homedir())).not.toEqual([]);
+      expect(cachedBuilds(developer)).toEqual(developerBuilds);
     } finally {
-      process.env.HOME = HOME;
       process.env.PATH = PATH;
     }
   });
@@ -582,7 +609,18 @@ describe("a stopped run", () => {
   });
 });
 
-test("the phone's cleanup goes on when the emulator exits in the middle of it", async () => {
+// The suite takes the first free pair of emulator ports, and stops the adb server
+// only when none ran before it.
+test.each([
+  { machine: "an idle machine", busy: [], id: "emulator-5554", stopsAdb: true },
+  {
+    machine: "a machine with another emulator",
+    busy: [5037, 5554, 5555],
+    id: "emulator-5556",
+    stopsAdb: false,
+  },
+])("the phone's cleanup survives the emulator's exit on $machine", async (expected) => {
+  mockBusyPorts = expected.busy;
   const sdk = join(scratch, "sdk");
   const pid = join(scratch, "emulator-pid");
   const adbCalls = join(scratch, "adb-calls");
@@ -601,10 +639,15 @@ test("the phone's cleanup goes on when the emulator exits in the middle of it", 
   try {
     const phone = androidPhone({ logs: scratch, temp: scratch, redactor: new Redactor() });
     await phone.boot();
+    const id = phone.id();
+    expect(id).toBe(expected.id);
     await phone.remove();
-    const last = readFileSync(adbCalls, "utf8").trim().split("\n").at(-1);
-    // The suite started the adb server only when none ran before.
-    expect(["kill-server", "-s emulator-5554 reverse --remove-all"]).toContain(last);
+    const calls = readFileSync(adbCalls, "utf8").trim().split("\n");
+    // The emulator exits during this command, and the cleanup goes on after it.
+    expect(calls.slice(calls.indexOf(`-s ${id} reverse --remove-all`))).toEqual([
+      `-s ${id} reverse --remove-all`,
+      ...(expected.stopsAdb ? ["kill-server"] : []),
+    ]);
   } finally {
     if (ANDROID_HOME === undefined) {
       delete process.env.ANDROID_HOME;
