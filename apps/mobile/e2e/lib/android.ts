@@ -63,10 +63,11 @@ export function androidPhone(common: Common): Device {
     }
     return `emulator-${port}`;
   };
-  const adb = (args: string[], timeoutMs = TIMEOUTS.deviceCommand) =>
+  // Both are async, so a stopped emulator rejects a command like any failure.
+  const adb = async (args: string[], timeoutMs = TIMEOUTS.deviceCommand) =>
     run(tools.adb, ["-s", id(), ...args], { env, log, redactor, timeoutMs, signal });
   // Cleanup runs after a stopped run too, so the run's signal does not stop it.
-  const adbAlways = (args: string[], timeoutMs: number) =>
+  const adbAlways = async (args: string[], timeoutMs: number) =>
     run(tools.adb, ["-s", id(), ...args], { env, log, redactor, timeoutMs });
 
   return {

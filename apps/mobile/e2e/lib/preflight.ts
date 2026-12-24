@@ -73,14 +73,14 @@ function javaCommand(machine: Machine): string {
 // The Android SDK directories whose packages take part in a build.
 const SDK_BUILD_PACKAGES = ["build-tools", "platforms", "ndk", "cmake"];
 
-// The native tools that build the app, with their exact versions. It is part of
-// a build's identity, so a tool that is updated in place gives a new build.
-export async function describeTools(platform: Platform, machine: Machine): Promise<string> {
+// The native tools that build the app, each with its exact version. They are part
+// of a build's identity, so a tool that is updated in place gives a new build.
+export async function describeTools(platform: Platform, machine: Machine): Promise<string[]> {
   const node = `node ${process.version}`;
   if (platform === "ios") {
     // Xcode's version includes its build number.
     const xcode = await machine.output("xcodebuild", ["-version"]);
-    return [node, xcode, `CocoaPods ${await machine.output("pod", ["--version"])}`].join("\n");
+    return [node, xcode, `CocoaPods ${await machine.output("pod", ["--version"])}`];
   }
   const home = machine.env.ANDROID_HOME?.trim() ?? "";
   const packages = SDK_BUILD_PACKAGES.flatMap((kind) =>
@@ -93,7 +93,7 @@ export async function describeTools(platform: Platform, machine: Machine): Promi
       }),
   );
   const java = await machine.output(javaCommand(machine), ["--version"]);
-  return [node, java, home, ...packages].join("\n");
+  return [node, java, home, ...packages];
 }
 
 // Returns one line for each problem.

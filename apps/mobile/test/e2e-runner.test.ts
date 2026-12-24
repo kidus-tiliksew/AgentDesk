@@ -226,19 +226,21 @@ describe("the checks before a run", () => {
       read: (path) => revisions[path] ?? null,
     });
     const before = await describeTools("android", sdk);
-    expect(before).toContain("openjdk 17.0.9");
+    expect(before.join()).toContain("openjdk 17.0.9");
     // An SDK package that is updated in place keeps its directory.
     revisions["/sdk/platforms/android-36/source.properties"] = "Pkg.Revision=3";
-    expect(await describeTools("android", sdk)).not.toBe(before);
+    expect(await describeTools("android", sdk)).not.toEqual(before);
 
-    const mac = (pods: string, build: string) =>
-      describeTools(
+    const mac = async (pods: string, build: string) => {
+      const tools = await describeTools(
         "ios",
         machine({
           output: async (command) =>
             command === "pod" ? pods : `Xcode 27.2\nBuild version ${build}`,
         }),
       );
+      return tools.join();
+    };
     const tools = new Set([
       await mac("1.17.0", "27B52"),
       await mac("1.17.1", "27B52"),
@@ -318,15 +320,15 @@ describe("the app build", () => {
   });
 
   test("is reused only for the same platform, source, tools, and configuration", () => {
-    const key = buildKey("android", options, "source", "tools");
-    expect(buildKey("android", options, "source", "tools")).toBe(key);
+    const key = buildKey("android", options, "source", ["tools"]);
+    expect(buildKey("android", options, "source", ["tools"])).toBe(key);
     expect(
       new Set([
         key,
-        buildKey("ios", options, "source", "tools"),
-        buildKey("android", options, "other", "tools"),
-        buildKey("android", options, "source", "other"),
-        buildKey("android", { clerkPublishableKey: "pk_test_x" }, "source", "tools"),
+        buildKey("ios", options, "source", ["tools"]),
+        buildKey("android", options, "other", ["tools"]),
+        buildKey("android", options, "source", ["other"]),
+        buildKey("android", { clerkPublishableKey: "pk_test_x" }, "source", ["tools"]),
       ]).size,
     ).toBe(5);
     expect(affectsBuild("apps/mobile/src/button.tsx")).toBe(true);
@@ -371,9 +373,9 @@ describe("the app build", () => {
       const settings = readOptions(["android"], {});
       let jdk = "17.0.9";
       // Like Gradle, the first build installs an SDK package.
-      const tools = async () => `${jdk} ${existsSync(join(scratch, "installed"))}`;
-      const build = async () => {
-        const { app, reused } = await buildApp(workspace, settings, tools, {
+      const tools = async () => [jdk, ...(existsSync(join(scratch, "installed")) ? ["ndk"] : [])];
+      const build = async (describe = tools) => {
+        const { app, reused } = await buildApp(workspace, settings, describe, {
           redactor: new Redactor(),
           logs: scratch,
         });
@@ -389,6 +391,15 @@ describe("the app build", () => {
       writeFileSync(join(root, "apps/mobile/src/a.ts"), "two");
       expect(await build()).toEqual({ reused: false, builds: 4 });
       expect(await build()).toEqual({ reused: true, builds: 4 });
+      // The JDK changes while the app builds. This run can use that app, but no
+      // later run finds it, neither under the old JDK nor under the new one.
+      const during = ["18", "19"];
+      expect(await build(async () => [during.shift() ?? "", "ndk"])).toEqual({
+        reused: false,
+        builds: 5,
+      });
+      jdk = "19";
+      expect(await build()).toEqual({ reused: false, builds: 6 });
     } finally {
       process.env.HOME = HOME;
       process.env.PATH = PATH;
@@ -569,6 +580,38 @@ describe("a stopped run", () => {
       await phone.remove();
     }
   });
+});
+
+test("the phone's cleanup goes on when the emulator exits in the middle of it", async () => {
+  const sdk = join(scratch, "sdk");
+  const pid = join(scratch, "emulator-pid");
+  const adbCalls = join(scratch, "adb-calls");
+  const executable = (path: string, body: string) => {
+    mkdirSync(join(path, ".."), { recursive: true });
+    writeFileSync(path, `#!/bin/bash\n${body}\n`, { mode: 0o755 });
+  };
+  executable(
+    join(sdk, "platform-tools/adb"),
+    `echo "$*" >> ${adbCalls}; case "$*" in *boot_completed*) echo 1;; *--remove-all*) kill -9 $(cat ${pid}); sleep 0.3;; esac`,
+  );
+  executable(join(sdk, "cmdline-tools/latest/bin/avdmanager"), "");
+  executable(join(sdk, "emulator/emulator"), `echo $$ > ${pid}; exec sleep 60`);
+  const { ANDROID_HOME } = process.env;
+  process.env.ANDROID_HOME = sdk;
+  try {
+    const phone = androidPhone({ logs: scratch, temp: scratch, redactor: new Redactor() });
+    await phone.boot();
+    await phone.remove();
+    const last = readFileSync(adbCalls, "utf8").trim().split("\n").at(-1);
+    // The suite started the adb server only when none ran before.
+    expect(["kill-server", "-s emulator-5554 reverse --remove-all"]).toContain(last);
+  } finally {
+    if (ANDROID_HOME === undefined) {
+      delete process.env.ANDROID_HOME;
+    } else {
+      process.env.ANDROID_HOME = ANDROID_HOME;
+    }
+  }
 });
 
 describe("the agent script", () => {
@@ -754,6 +797,16 @@ describe("the suite", () => {
     const left = await runSuite(["signup"], tools({}, { clerk: stuck }).value);
     expect(left.cleanupFailures).toEqual([expect.stringContaining("did not delete")]);
     expect(stuck.remove).toHaveBeenCalledWith("u1");
+    // Clerk finishes the sign-up of a failed attempt after the first look.
+    const slow = clerk(null, true);
+    const answers = [null, "late", "u2"];
+    slow.find = async () => answers.shift() ?? null;
+    const retried = await runSuite(
+      ["signup"],
+      tools({ "signup.yaml": [new Error("too slow")] }, { clerk: slow }).value,
+    );
+    expect(slow.remove).toHaveBeenCalledWith("late");
+    expect(retried).toMatchObject({ cleanupFailures: [], usersLeft: [] });
     const unknown = clerk("u1", true);
     unknown.find = async () => Promise.reject(new Error("Clerk answered 500"));
     const unread = await runSuite(["signup"], tools({}, { clerk: unknown }).value);

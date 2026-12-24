@@ -77,7 +77,8 @@ const unwritable = new Set<string>();
 // so a failed write is reported once and the command goes on.
 function writeLog(file: string, line: string): void {
   try {
-    appendFileSync(file, `${line}\n`);
+    // Git separates file names with NUL, which would make the log a binary file.
+    appendFileSync(file, `${line.replaceAll("\0", "\n")}\n`);
   } catch (error) {
     if (!unwritable.has(file)) {
       unwritable.add(file);

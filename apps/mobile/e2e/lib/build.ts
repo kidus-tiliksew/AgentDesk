@@ -45,7 +45,7 @@ export function buildKey(
   platform: Platform,
   options: Pick<Options, "clerkPublishableKey">,
   source: string,
-  tools: string,
+  tools: string[],
 ): string {
   const configuration = Object.entries(buildEnv(options, {})).sort();
   return createHash("sha256")
@@ -69,16 +69,17 @@ export function checkBundle(bundle: Buffer): void {
 export async function buildApp(
   workspace: Workspace,
   options: Options,
-  // Describes the native tools as they are now.
-  describeTools: () => Promise<string>,
+  // Describes each native tool as it is now.
+  describeTools: () => Promise<string[]>,
   common: Common,
 ): Promise<{ app: string; reused: boolean }> {
   const { platform } = options;
   const source = hashSource(workspace.root, workspace.files);
   const name = platform === "android" ? "AgentDesk.apk" : "AgentDesk.app";
-  const locate = async () =>
-    join(cacheRoot(), `${platform}-${buildKey(platform, options, source, await describeTools())}`);
-  const existing = join(await locate(), name);
+  const locate = (tools: string[]) =>
+    join(cacheRoot(), `${platform}-${buildKey(platform, options, source, tools)}`);
+  const before = await describeTools();
+  const existing = join(locate(before), name);
   if (existsSync(existing)) {
     return { app: existing, reused: true };
   }
@@ -98,10 +99,16 @@ export async function buildApp(
   const built =
     platform === "android" ? await buildAndroid(mobile, context) : await buildIos(mobile, context);
 
-  // Gradle installs SDK packages that the build needs, so the tools are
-  // described again. A half-copied build never gets the final name. Only the
-  // newest build of a platform stays, because each one is large.
-  const directory = await locate();
+  // Gradle installs SDK packages that the build needs, and the next run finds
+  // them. Any other change means that nobody knows which tools made this app, so
+  // it serves this run only.
+  const after = await describeTools();
+  if (!before.every((tool) => after.includes(tool))) {
+    return { app: built, reused: false };
+  }
+  // A half-copied build never gets the final name. Only the newest build of a
+  // platform stays, because each one is large.
+  const directory = locate(after);
   mkdirSync(cacheRoot(), { recursive: true });
   const partial = `${directory}.${process.pid}`;
   cpSync(built, join(partial, name), { recursive: true, verbatimSymlinks: true });

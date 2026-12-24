@@ -153,6 +153,22 @@ async function cleanUp(id: string, ok: boolean, tools: SuiteTools, result: Suite
     result.usersLeft.push(email);
     return;
   }
+  if (user === null && !ok) {
+    // Clerk can finish a sign-up after the app gave up on it. The app then holds
+    // no session, so the backend cannot delete that user.
+    try {
+      const late = await clerk.find(email);
+      if (late !== null) {
+        await clerk.remove(late);
+      }
+    } catch (error) {
+      if (!result.usersLeft.includes(email)) {
+        result.usersLeft.push(email);
+      }
+      failed(message(error));
+    }
+    return;
+  }
   if (user !== null && !(await clerk.gone(user))) {
     failed("the backend did not delete the Clerk user in time");
     try {
