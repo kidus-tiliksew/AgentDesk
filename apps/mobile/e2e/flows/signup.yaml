@@ -1,0 +1,6 @@
+# A person creates an account with an email address and a code, and no password
+# (req-accounts-and-connections AC-2.1).
+appId: sh.kidus.agentdesk
+---
+- runFlow: steps/sign-up.yaml
+- takeScreenshot: signed-up

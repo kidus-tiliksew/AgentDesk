@@ -1,0 +1,15 @@
+// The phone a run tests on: an Android emulator or an iOS simulator that the
+// run creates, and removes at its end.
+export type Device = {
+  // The id Maestro and the platform's tools know it by.
+  id: () => string;
+  // Creates and starts the phone, and waits until it is usable.
+  boot: () => Promise<void>;
+  install: (app: string) => Promise<void>;
+  // Leaves the app as a new install finds it: no data and no saved sign-in.
+  reset: () => Promise<void>;
+  // Writes the app's recent device log to a file.
+  saveLog: (file: string) => Promise<void>;
+  // Stops and removes everything `boot` made, however far it got.
+  remove: () => Promise<void>;
+};

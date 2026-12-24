@@ -7,6 +7,8 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "customConditions": ["react-native"],
+    // Node runs e2e/ directly, so its imports name the .ts files.
+    "allowImportingTsExtensions": true,
     "jsx": "react-jsx",
     "lib": ["ES2022", "DOM"],
     "types": ["node", "jest"]

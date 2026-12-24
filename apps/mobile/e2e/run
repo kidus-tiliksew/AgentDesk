@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# The simulator suite's one command (component-mobile-app §Simulator suite):
+#   apps/mobile/e2e/run <android|ios> [signup|pair|answers ...]
+set -euo pipefail
+if ! command -v node > /dev/null; then
+  echo "e2e: Node 22 is missing. Install it and put it on PATH." >&2
+  exit 2
+fi
+# Node runs TypeScript without a build from 22.18.
+if ! node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a === 22 && b >= 18 ? 0 : 1)'; then
+  echo "e2e: Node $(node --version) is on PATH. The suite needs Node 22.18 or a later Node 22." >&2
+  exit 2
+fi
+exec node --disable-warning=ExperimentalWarning "$(cd "$(dirname "$0")" && pwd)/main.ts" "$@"

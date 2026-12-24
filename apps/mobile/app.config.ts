@@ -8,6 +8,11 @@ const projectId = process.env.EAS_PROJECT_ID?.trim();
 // variable. Builds without it run, and Android push setup reports a token
 // failure (component-mobile-app §Notifications).
 const googleServicesFile = process.env.GOOGLE_SERVICES_JSON?.trim();
+// AGENTDESK_E2E_BUILD=1 marks the simulator suite's own build, which only
+// e2e/run makes. It allows HTTP to the suite's local backend on Android. iOS
+// needs no setting. Never set it for any other build: without it the resolved
+// configuration is the store build's (component-mobile-app §Simulator suite).
+const suiteBuild = process.env.AGENTDESK_E2E_BUILD === "1";
 
 const config: ExpoConfig = {
   name: "AgentDesk",
@@ -70,7 +75,13 @@ const config: ExpoConfig = {
     // starts the app with no scene still runs JavaScript through the
     // notification-action-background module. Expo SDK 58 adopts the scene
     // life cycle in its template, so remove this entry with that upgrade.
-    ["expo-build-properties", { ios: { enableSceneSupport: true } }],
+    [
+      "expo-build-properties",
+      {
+        ios: { enableSceneSupport: true },
+        ...(suiteBuild ? { android: { usesCleartextTraffic: true } } : {}),
+      },
+    ],
   ],
   ...(projectId ? { extra: { eas: { projectId } } } : {}),
 };

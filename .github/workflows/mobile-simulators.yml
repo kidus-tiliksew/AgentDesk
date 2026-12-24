@@ -1,0 +1,127 @@
+name: Mobile simulators
+
+# The mobile app's simulator suite (component-repository §Simulator tests;
+# component-mobile-app §Simulator suite). It is too slow for every change, so it
+# never runs for a pull request or a push to main.
+on:
+  workflow_dispatch:
+  # TEMPORARY: proves the run from the task branch. The last commit removes it.
+  push:
+    branches: [conveyor/task-261224-b6f20e]
+
+permissions:
+  contents: read
+
+env:
+  MAESTRO_VERSION: 2.14.0
+  MAESTRO_SHA256: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      # pnpm/action-setup reads the version from packageManager in package.json.
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Maestro
+        run: &maestro |
+          curl -fsSLo "$RUNNER_TEMP/maestro.zip" "https://github.com/mobile-dev-inc/maestro/releases/download/cli-$MAESTRO_VERSION/maestro.zip"
+          echo "$MAESTRO_SHA256  $RUNNER_TEMP/maestro.zip" | shasum -a 256 --check --strict
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+
+      # The runner's user cannot open /dev/kvm by default. Without it the
+      # emulator is too slow to test on, so the job fails here.
+      - name: Turn on hardware virtualization
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm --settle
+          test -r /dev/kvm && test -w /dev/kvm
+
+      - name: Install the Android emulator
+        run: >-
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install
+          platform-tools emulator "system-images;android-35;google_apis;x86_64" > /dev/null
+
+      - name: Run the suite
+        run: apps/mobile/e2e/run android signup
+        env:
+          CLERK_E2E_SECRET_KEY: ${{ secrets.CLERK_E2E_SECRET_KEY }}
+
+      - name: Show the report
+        if: always()
+        run: &report cat apps/mobile/e2e/output/*/report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the report, screenshots, and logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: apps/mobile/e2e/output/
+
+  # Xcode is selected by path and the iOS runtime by version, so an image change
+  # fails the job instead of changing the test.
+  ios:
+    runs-on: xcode-27
+    timeout-minutes: 120
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      E2E_IOS_RUNTIME: "27.2"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Show the Xcode version
+        run: xcodebuild -version
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Maestro
+        run: *maestro
+
+      - name: Run the suite
+        run: apps/mobile/e2e/run ios signup
+        env:
+          CLERK_E2E_SECRET_KEY: ${{ secrets.CLERK_E2E_SECRET_KEY }}
+
+      - name: Show the report
+        if: always()
+        run: *report
+
+      - name: Upload the report, screenshots, and logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios
+          path: apps/mobile/e2e/output/

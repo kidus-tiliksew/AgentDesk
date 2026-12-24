@@ -1,0 +1,147 @@
+import { existsSync, mkdirSync } from "node:fs";
+import { arch } from "node:os";
+import { join } from "node:path";
+import { portInUse } from "./backend.ts";
+import { ANDROID_API, ANDROID_PROFILE, APP_ID, CONVEX_PORT, TIMEOUTS } from "./config.ts";
+import type { Device } from "./device.ts";
+import {
+  baseEnv,
+  type Env,
+  Fatal,
+  type RunOptions,
+  run,
+  type Service,
+  start,
+  waitFor,
+} from "./exec.ts";
+
+// The Android phone: a new virtual device in the run's own directory, so no
+// developer's emulator is touched.
+
+const ADB_SERVER_PORT = 5037;
+
+// The emulator runs the host's own instruction set.
+export const ANDROID_ABI = arch() === "arm64" ? "arm64-v8a" : "x86_64";
+export const ANDROID_IMAGE = `system-images;android-${ANDROID_API};google_apis;${ANDROID_ABI}`;
+
+export function androidTools(home: string) {
+  return {
+    adb: join(home, "platform-tools/adb"),
+    emulator: join(home, "emulator/emulator"),
+    avdmanager: join(home, "cmdline-tools/latest/bin/avdmanager"),
+    image: join(home, ...ANDROID_IMAGE.split(";")),
+  };
+}
+
+// The SDK's own adb comes first, for Maestro too.
+export function androidEnv(avdHome?: string): Env {
+  const env = baseEnv();
+  env.PATH = `${join(env.ANDROID_HOME ?? "", "platform-tools")}:${env.PATH ?? ""}`;
+  return avdHome === undefined ? env : { ...env, ANDROID_AVD_HOME: avdHome };
+}
+
+type Common = Pick<RunOptions, "redactor" | "signal"> & { logs: string; temp: string };
+
+export function androidPhone(common: Common): Device {
+  const { redactor, signal } = common;
+  const avdHome = join(common.temp, "avd");
+  const env = androidEnv(avdHome);
+  const tools = androidTools(env.ANDROID_HOME ?? "");
+  const log = join(common.logs, "device.log");
+  const name = "agentdesk-e2e";
+  let port = 0;
+  let emulator: Service | null = null;
+  let ownsAdbServer = false;
+  const id = () => `emulator-${port}`;
+  const adb = (args: string[], timeoutMs = TIMEOUTS.deviceCommand, stop = signal) =>
+    run(tools.adb, ["-s", id(), ...args], { env, log, redactor, timeoutMs, signal: stop });
+
+  return {
+    id,
+    async boot() {
+      ownsAdbServer = !(await portInUse(ADB_SERVER_PORT));
+      mkdirSync(avdHome, { recursive: true });
+      await run(
+        tools.avdmanager,
+        ["create", "avd", "--name", name, "--package", ANDROID_IMAGE, "--device", ANDROID_PROFILE],
+        // It asks whether to customize the hardware.
+        { env, log, redactor, signal, timeoutMs: TIMEOUTS.deviceCommand, input: "no\n" },
+      );
+      // An emulator takes an even console port and the odd adb port above it.
+      for (port = 5554; port <= 5584; port += 2) {
+        if (!(await portInUse(port)) && !(await portInUse(port + 1))) {
+          break;
+        }
+      }
+      if (port > 5584) {
+        throw new Error("Every Android emulator port from 5554 to 5585 is in use.");
+      }
+      const service = start(
+        tools.emulator,
+        [
+          ["-avd", name],
+          ["-port", String(port)],
+          ["-gpu", "swiftshader_indirect"],
+          ["-no-window", "-no-audio", "-no-boot-anim", "-no-snapshot", "-no-metrics"],
+        ].flat(),
+        { env, log: join(common.logs, "emulator.log"), redactor },
+      );
+      emulator = service;
+      await waitFor(
+        "The Android emulator",
+        TIMEOUTS.deviceBoot,
+        async () => {
+          const exited = service.exited();
+          if (exited !== null) {
+            throw new Fatal(exited);
+          }
+          const booted = await adb(["shell", "getprop", "sys.boot_completed"], 15_000);
+          return booted.trim() === "1" ? true : null;
+        },
+        { signal, intervalMs: 2000 },
+      );
+      for (const scale of ["window_animation", "transition_animation", "animator_duration"]) {
+        await adb(["shell", "settings", "put", "global", `${scale}_scale`, "0"]);
+      }
+      // The phone's own 127.0.0.1 reaches the backend on this machine.
+      await adb(["reverse", `tcp:${CONVEX_PORT}`, `tcp:${CONVEX_PORT}`]);
+    },
+    async install(app) {
+      await adb(["install", "-r", app]);
+    },
+    async reset() {
+      await adb(["shell", "pm", "clear", APP_ID]);
+      await adb(["logcat", "-c"]);
+    },
+    async saveLog(file) {
+      await run(
+        tools.adb,
+        [
+          "-s",
+          id(),
+          "logcat",
+          "-d",
+          "-t",
+          "3000",
+          "ReactNative:V",
+          "ReactNativeJS:V",
+          "AndroidRuntime:E",
+          "*:W",
+        ],
+        { env, log: file, redactor, timeoutMs: TIMEOUTS.evidence },
+      );
+    },
+    async remove() {
+      if (emulator !== null) {
+        if (emulator.exited() === null) {
+          await adb(["reverse", "--remove-all"], TIMEOUTS.stop, undefined).catch(() => undefined);
+          await adb(["emu", "kill"], TIMEOUTS.stop, undefined).catch(() => undefined);
+        }
+        await emulator.stop();
+      }
+      if (ownsAdbServer && existsSync(tools.adb)) {
+        await run(tools.adb, ["kill-server"], { env, log, redactor, timeoutMs: TIMEOUTS.stop });
+      }
+    },
+  };
+}

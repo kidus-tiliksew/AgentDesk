@@ -1,0 +1,67 @@
+# A person answers one decision of each input type (req-mobile-app REQ-3). The
+# agent script asks them after the pairing and reads the answers back through
+# the gateway. e2e/flows.ts holds the questions and the answers it expects.
+appId: sh.kidus.agentdesk
+---
+- runFlow: steps/sign-up.yaml
+- runFlow: steps/pair-machine.yaml
+- tapOn: "Inbox.*"
+
+# All five have arrived: three show, and two wait behind this button.
+- extendedWaitUntil: { visible: "Decision: Run the orders migration.*", timeout: 30000 }
+- scrollUntilVisible: { element: "Show 2 more", direction: DOWN, timeout: 30000 }
+- tapOn: "Show 2 more"
+- scrollUntilVisible: { element: "Approve: Run the orders migration.*", direction: UP, timeout: 30000 }
+
+# approve_reject, from its inbox card, with Undo on offer.
+- tapOn: "Approve: Run the orders migration.*"
+- assertVisible: "Undo"
+- takeScreenshot: undo-bar
+# The app sends the answer when the bar goes.
+- extendedWaitUntil: { notVisible: "Undo", timeout: 20000 }
+- assertNotVisible: "Decision: Run the orders migration.*"
+
+# single_choice, against the recommendation.
+- scrollUntilVisible: { element: "Decision: Which payment provider.*", direction: DOWN, timeout: 30000 }
+- tapOn: "Decision: Which payment provider.*"
+- extendedWaitUntil: { visible: "Send answer", timeout: 15000 }
+- scrollUntilVisible: { element: "Adyen.*", direction: DOWN, timeout: 30000 }
+- tapOn: "Adyen.*"
+- tapOn: "Send answer"
+- extendedWaitUntil: { visible: "Answered.*Adyen.*", timeout: 20000 }
+- takeScreenshot: single-choice
+- runFlow: steps/back-to-inbox.yaml
+
+# multiple_choice, two of three.
+- scrollUntilVisible: { element: "Decision: Which platforms to build.*", direction: DOWN, timeout: 30000 }
+- tapOn: "Decision: Which platforms to build.*"
+- extendedWaitUntil: { visible: "Choose at least one option.", timeout: 15000 }
+- tapOn: "iPhone.*"
+- tapOn: "Web.*"
+- tapOn: "Send answer"
+- extendedWaitUntil: { visible: "Answered.*iPhone.*Web.*", timeout: 20000 }
+- takeScreenshot: multiple-choice
+- runFlow: steps/back-to-inbox.yaml
+
+# single_choice_or_text, with the person's own text.
+- scrollUntilVisible: { element: "Decision: Where to send the export.*", direction: DOWN, timeout: 30000 }
+- tapOn: "Decision: Where to send the export.*"
+- extendedWaitUntil: { visible: "Choose an option.", timeout: 15000 }
+- tapOn: "Other answer.*"
+- extendedWaitUntil: { visible: "Answer text.*|Your answer", timeout: 10000 }
+- tapOn: "Answer text.*|Your answer"
+- inputText: "The finance SFTP server"
+- tapOn: "Send answer"
+- extendedWaitUntil: { visible: "Answered.*The finance SFTP server.*", timeout: 20000 }
+- takeScreenshot: choice-or-text
+- runFlow: steps/back-to-inbox.yaml
+
+# free_text.
+- scrollUntilVisible: { element: "Decision: What to say when empty.*", direction: DOWN, timeout: 30000 }
+- tapOn: "Decision: What to say when empty.*"
+- extendedWaitUntil: { visible: "Answer text.*|Your answer", timeout: 15000 }
+- tapOn: "Answer text.*|Your answer"
+- inputText: "No orders yet"
+- tapOn: "Send answer"
+- extendedWaitUntil: { visible: "Answered.*No orders yet.*", timeout: 20000 }
+- takeScreenshot: free-text

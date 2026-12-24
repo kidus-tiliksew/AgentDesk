@@ -1,0 +1,90 @@
+import { join } from "node:path";
+import { APP_ID, IOS_DEVICE, TIMEOUTS } from "./config.ts";
+import type { Device } from "./device.ts";
+import { baseEnv, type RunOptions, run } from "./exec.ts";
+
+// The iPhone: a new simulator of a pinned model and iOS version. It shares this
+// machine's network, so 127.0.0.1 is already the private backend.
+
+type Runtime = { identifier: string; version: string; isAvailable: boolean; platform?: string };
+type Common = Pick<RunOptions, "redactor" | "signal"> & {
+  logs: string;
+  version: string;
+  runId: string;
+};
+
+// The installed runtime for an iOS version, from `simctl list runtimes --json`,
+// or null.
+export function findRuntime(list: string, version: string): string | null {
+  const { runtimes } = JSON.parse(list) as { runtimes: Runtime[] };
+  const found = runtimes.find(
+    (runtime) =>
+      runtime.isAvailable &&
+      runtime.identifier.includes(".SimRuntime.iOS-") &&
+      (runtime.version === version || runtime.version.startsWith(`${version}.`)),
+  );
+  return found?.identifier ?? null;
+}
+
+export function iosPhone(common: Common): Device {
+  const { redactor, signal } = common;
+  const env = baseEnv();
+  const log = join(common.logs, "device.log");
+  let udid: string | null = null;
+  let app: string | null = null;
+  const id = () => {
+    if (udid === null) {
+      throw new Error("The iPhone simulator does not exist yet");
+    }
+    return udid;
+  };
+  const simctl = (args: string[], timeoutMs = TIMEOUTS.deviceCommand, stop = signal, file = log) =>
+    run("xcrun", ["simctl", ...args], { env, log: file, redactor, timeoutMs, signal: stop });
+
+  return {
+    id,
+    async boot() {
+      const runtime = findRuntime(await simctl(["list", "runtimes", "--json"]), common.version);
+      if (runtime === null) {
+        throw new Error(`The iOS ${common.version} simulator runtime is not installed.`);
+      }
+      const created = await simctl([
+        "create",
+        `agentdesk-e2e-${common.runId}`,
+        IOS_DEVICE,
+        runtime,
+      ]);
+      udid = created.trim().split("\n").at(-1) ?? null;
+      await simctl(["bootstatus", id(), "-b"], TIMEOUTS.deviceBoot);
+    },
+    async install(path) {
+      app = path;
+      await simctl(["install", id(), path]);
+    },
+    // Uninstalling keeps the Keychain, which holds Clerk's session.
+    async reset() {
+      await simctl(["uninstall", id(), APP_ID]);
+      await simctl(["keychain", id(), "reset"]);
+      if (app !== null) {
+        await simctl(["install", id(), app]);
+      }
+    },
+    async saveLog(file) {
+      await simctl(
+        [
+          ...["spawn", id(), "log", "show", "--last", "10m", "--style", "compact"],
+          ...["--predicate", 'process == "AgentDesk" AND messageType >= 16'],
+        ],
+        TIMEOUTS.evidence,
+        undefined,
+        file,
+      );
+    },
+    async remove() {
+      if (udid !== null) {
+        await simctl(["shutdown", udid], TIMEOUTS.evidence, undefined).catch(() => undefined);
+        await simctl(["delete", udid], TIMEOUTS.evidence, undefined);
+      }
+    },
+  };
+}
