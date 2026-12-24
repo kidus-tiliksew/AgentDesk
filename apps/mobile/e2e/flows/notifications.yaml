@@ -14,8 +14,10 @@ appId: sh.kidus.agentdesk
 - waitForAnimationToEnd: { timeout: 5000 }
 - extendedWaitUntil: { visible: "Set up push again", timeout: 15000 }
 
+# Maestro ignores case, so the section's heading counts as "Quiet hours" too. The
+# switch reaches higher than the title of its row, so it comes first.
 # Quiet hours start at a window that crosses midnight.
-- tapOn: { text: "Quiet hours", rightOf: "Quiet hours" }
+- tapOn: { text: "Quiet hours", rightOf: "Quiet hours", index: 0 }
 - extendedWaitUntil: { visible: "Quiet hours run overnight: from 22:00 until 07:00 the next day.", timeout: 10000, label: "notifications: overnight" }
 
 # Fields that cannot be saved.
@@ -50,24 +52,19 @@ appId: sh.kidus.agentdesk
 - inputText: "45"
 - runFlow: steps/leave-number.yaml
 
-# The time zone sheet: no match, a match, no change, no such zone, and a zone.
+# The time zone sheet: no match, no such zone, a zone by its name, a match without
+# a choice, and a choice. The first zone is this machine's own, so the check of
+# Cancel starts from the zone that the person typed.
 - scrollUntilVisible: { element: "Time zone, .*", direction: DOWN }
-# The first zone is this machine's own, so the check of Cancel compares with it.
-- copyTextFrom: "Time zone, .*"
-- evalScript: ${output.zone = maestro.copiedText.replace(/[+]/g, "\\+")}
 - tapOn: "Time zone, .*"
 - extendedWaitUntil: { visible: "Search time zones.*|Search, for example Berlin", timeout: 10000 }
 - tapOn: "Search time zones.*|Search, for example Berlin"
 - inputText: "nowhere"
 - extendedWaitUntil: { visible: "No matching time zones.", timeout: 10000, label: "time zone: no match" }
-- eraseText: 10
-- inputText: "berlin"
-- extendedWaitUntil: { visible: "Time zone: Europe/Berlin.*", timeout: 10000, label: "time zone: search" }
 - tapOn: "Cancel"
-- extendedWaitUntil: { notVisible: "Time zone: Europe/Berlin.*", timeout: 10000 }
-- assertVisible: { text: "${output.zone}", label: "time zone: cancel" }
+- extendedWaitUntil: { visible: "Time zone, .*", timeout: 10000 }
 - tapOn: "Time zone, .*"
-- extendedWaitUntil: { visible: "Time zone: UTC.*", timeout: 10000 }
+- extendedWaitUntil: { visible: "Search time zones.*|Search, for example Berlin", timeout: 10000 }
 - scrollUntilVisible: { element: "Use time zone", direction: DOWN, timeout: 90000, speed: 90 }
 - tapOn: { text: "Other time zone|Region/City", index: -1 }
 - inputText: "Mars/Base"
@@ -78,6 +75,12 @@ appId: sh.kidus.agentdesk
 - inputText: "America/Bogota"
 - pressKey: Enter
 - extendedWaitUntil: { visible: "Time zone, America/Bogota", timeout: 10000, label: "time zone: type a zone" }
+- tapOn: "Time zone, America/Bogota"
+- tapOn: "Search time zones.*|Search, for example Berlin"
+- inputText: "berlin"
+- extendedWaitUntil: { visible: "Time zone: Europe/Berlin.*", timeout: 10000, label: "time zone: search" }
+- tapOn: "Cancel"
+- extendedWaitUntil: { visible: "Time zone, America/Bogota", timeout: 10000, label: "time zone: cancel" }
 - tapOn: "Time zone, America/Bogota"
 - tapOn: "Search time zones.*|Search, for example Berlin"
 - inputText: "berlin"
@@ -125,7 +128,7 @@ appId: sh.kidus.agentdesk
 - scrollUntilVisible: { element: "Quiet hours", direction: UP }
 - tapOn: { text: "Urgent decisions still push", rightOf: "Urgent decisions still push" }
 - extendedWaitUntil: { visible: "Urgent decisions still push during quiet hours.", timeout: 10000 }
-- tapOn: { text: "Quiet hours", rightOf: "Quiet hours" }
+- tapOn: { text: "Quiet hours", rightOf: "Quiet hours", index: 0 }
 - extendedWaitUntil: { notVisible: "Quiet hours start.*", timeout: 10000 }
 - tapOn: "Save settings"
 - extendedWaitUntil: { visible: "Settings saved.", timeout: 20000 }
