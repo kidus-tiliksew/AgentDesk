@@ -2,6 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useQueries } from "convex/react";
 import { NativeTabs } from "expo-router/unstable-native-tabs";
 import { useMemo } from "react";
+import { Platform } from "react-native";
 import { decisions } from "../../../../../convex/decisions/refs";
 import { useTheme } from "../../../src/theme";
 
@@ -19,12 +20,18 @@ function usePendingCount() {
 // holds its own stack with native headers, so the tab bar stays while the
 // person drills in. iOS draws SF Symbols; Android draws the Ionicons glyphs
 // the app used before. The Inbox badge is the tab bar item's own badge, so
-// VoiceOver reads the count with the tab.
+// VoiceOver reads the count with the tab. Android draws a pill behind the
+// selected icon; without `indicatorColor` the phone's own theme colors it, and
+// the accent icon can be unreadable on it (DEC-17(4)).
 export default function TabsLayout() {
   const theme = useTheme();
   const count = usePendingCount();
   return (
-    <NativeTabs tintColor={theme.accent} badgeBackgroundColor={theme.red}>
+    <NativeTabs
+      tintColor={theme.accent}
+      badgeBackgroundColor={theme.red}
+      {...(Platform.OS === "android" ? { indicatorColor: theme.tabIndicator } : {})}
+    >
       <NativeTabs.Trigger name="(inbox)">
         <NativeTabs.Trigger.Icon
           sf={{ default: "tray", selected: "tray.fill" }}

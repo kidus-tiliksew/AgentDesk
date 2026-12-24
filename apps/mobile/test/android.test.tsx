@@ -19,7 +19,8 @@ import { findInbox, renderApp } from "./render";
 // DEC-17(2) and DEC-17(4) on Android: 48x48 dp touch targets, 4.5:1
 // placeholder text on filled fields, and keyboard avoidance that does not rely
 // on the window resizing, which edge-to-edge drawing turns off. iOS keeps its
-// 44 pt targets and colors.
+// 44 pt targets and colors. The selected tab's icon is held to the same 4.5:1
+// against the pill behind it.
 
 type Os = "ios" | "android";
 
@@ -31,8 +32,36 @@ function minHeight(element: { props: { style?: StyleProp<ViewStyle> } }) {
   return StyleSheet.flatten(element.props.style)?.minHeight;
 }
 
+// WCAG relative luminance and contrast of #rrggbb colors, unrounded.
+function luminance(hex: string) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) {
+    throw new Error(`Not an opaque #rrggbb color: ${hex}`);
+  }
+  const channel = (start: number) => {
+    const value = Number.parseInt(hex.slice(start, start + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+}
+
+function contrast(a: string, b: string) {
+  const [x, y] = [luminance(a), luminance(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
 afterEach(() => {
   jest.restoreAllMocks();
+});
+
+describe("the selected tab's icon", () => {
+  test("the contrast formula gives the WCAG reference values", () => {
+    expect(contrast("#000000", "#ffffff")).toBeCloseTo(21, 5);
+    expect(contrast("#777777", "#ffffff")).toBeCloseTo(4.478, 3);
+  });
+
+  test.each(Object.entries(themes))("%s: at least 4.5:1 against its pill", (_name, theme) => {
+    expect(contrast(theme.accent, theme.tabIndicator)).toBeGreaterThanOrEqual(4.5);
+  });
 });
 
 describe("touch target helpers", () => {
