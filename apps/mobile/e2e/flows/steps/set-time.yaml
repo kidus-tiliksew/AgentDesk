@@ -1,6 +1,7 @@
 # Moves one time row, FIELD, to HOUR:00. The row must be on the screen. Android's dialog takes the hour as text.
 # On iOS each tap on the wheel's next row moves it by one hour, so DOWN and UP
-# count the taps and PERIOD says whether AM and PM change places.
+# count the taps, and PERIOD says whether AM becomes PM. SHOWN is the new time as
+# an iPhone writes it.
 appId: sh.kidus.agentdesk
 ---
 - tapOn: "${FIELD}.*"
@@ -31,7 +32,8 @@ appId: sh.kidus.agentdesk
       - runFlow:
           when: { true: "${PERIOD == 'yes'}" }
           commands:
-            - runFlow:
-                when: { visible: "AM" }
-                commands:
-                  - tapOn: { text: "AM", point: "50%,65%" }
+            - tapOn: { text: "AM", point: "50%,65%" }
+      - takeScreenshot: time-wheels
+      # A tap beside the wheels closes them.
+      - tapOn: { point: "50%,10%" }
+      - extendedWaitUntil: { visible: "${SHOWN}", timeout: 10000 }

@@ -147,4 +147,12 @@ appId: sh.kidus.agentdesk
 - inputText: "batch"
 - extendedWaitUntil: { notVisible: "Decision: Colour of the button.*", timeout: 10000 }
 - tapOn: "Topic: acme"
-- extendedWaitUntil: { visible: "No matches.", timeout: 10000, label: "history: topic while the keyboard is open" }
+- extendedWaitUntil: { visible: "No matches.", timeout: 10000, optional: true }
+- runFlow:
+    when: { visible: "No matches." }
+    commands:
+      - evalScript: ${output.topic = "applied"}
+- runScript:
+    file: steps/tell.js
+    env: { STEP: "topic-applied", VALUE: "${output.topic}" }
+    label: "history: topic while the keyboard is open"

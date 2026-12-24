@@ -110,4 +110,12 @@ appId: sh.kidus.agentdesk
     commands:
       - tapOn: { id: "BackButton", optional: true }
 - tapOn: "Settings"
-- extendedWaitUntil: { visible: "Connections", timeout: 15000, label: "settings: list after the installer code" }
+- extendedWaitUntil: { visible: "Connections", timeout: 15000, optional: true }
+- runFlow:
+    when: { visible: "Connections" }
+    commands:
+      - evalScript: ${output.settings = "shown"}
+- runScript:
+    file: steps/tell.js
+    env: { STEP: "settings-list", VALUE: "${output.settings}" }
+    label: "settings: list after the installer code"

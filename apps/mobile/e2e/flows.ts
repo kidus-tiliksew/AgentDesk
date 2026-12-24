@@ -318,6 +318,17 @@ export async function expectRefused(
   throw new Mismatch(`${what}: expected a refusal (${why}), got ${JSON.stringify(result)}`);
 }
 
+// Something that the flow file looked for on the screen at a moment when only the
+// app can be the cause. Its absence is a finding, not a flake, so the attempt is
+// not repeated.
+const expectSeen =
+  (found: string, finding: string): Step =>
+  async (value) => {
+    if (value !== found) {
+      throw new Mismatch(finding);
+    }
+  };
+
 const deadlineIn = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOString();
 
 // How long an answer from a card waits for Undo (src/inbox-undo.tsx), and a
@@ -472,6 +483,10 @@ export const FLOWS: Record<FlowName, Flow> = {
         disconnect: async () => {
           await agent.disconnect((await connection()).token, signal);
         },
+        "settings-list": expectSeen(
+          "shown",
+          'After "Enter installer code" in the inbox, the Settings tab does not lead to its list of settings',
+        ),
       },
     };
   },
@@ -730,6 +745,10 @@ export const FLOWS: Record<FlowName, Flow> = {
         deleted: async () => {
           await expectRefused("The deleted decision", read(tool, ids.cancelled ?? ""), "not_found");
         },
+        "topic-applied": expectSeen(
+          "applied",
+          "A tap on a topic in History does not apply it while the keyboard is open",
+        ),
       },
     };
   },
