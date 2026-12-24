@@ -32,11 +32,12 @@ appId: sh.kidus.agentdesk
 - assertVisible: "4"
 - tapOn: "Save settings"
 - extendedWaitUntil: { visible: "Enter a whole number of minutes from 5 to 240.", timeout: 15000, label: "notifications: threshold limits" }
-- assertVisible: { text: "Quiet hours must start and end at different times.", label: "notifications: equal times" }
-- takeScreenshot: refused-settings
+- takeScreenshot: refused-threshold
+- runFlow: steps/to-top.yaml
+- extendedWaitUntil: { visible: "Quiet hours must start and end at different times.", timeout: 15000, label: "notifications: equal times" }
+- takeScreenshot: refused-quiet-hours
 
 # Every field gets another value.
-- runFlow: steps/to-top.yaml
 - runFlow:
     file: steps/set-time.yaml
     env: { FIELD: "Quiet hours start", HOUR: "21", DOWN: "0", UP: "1", PERIOD: "no", SHOWN: "9:00.PM" }
