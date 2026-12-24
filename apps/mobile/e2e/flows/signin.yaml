@@ -45,6 +45,9 @@ appId: sh.kidus.agentdesk
 - assertVisible: { text: ".*Push not set up, Notifications need a physical iPhone or Android phone\\.", label: "account: push status" }
 - tapOn: "Try notifications again"
 - extendedWaitUntil: { visible: ".*Push not set up, Notifications need a physical.*", timeout: 15000, label: "account: retry push" }
+# The row leaves the list while the setup runs, so the rows below it move twice.
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: "Try notifications again", timeout: 15000 }
 - tapOn: "Sign out"
 - extendedWaitUntil: { visible: "Sign out of AgentDesk.*", timeout: 10000 }
 - takeScreenshot: confirm-sign-out

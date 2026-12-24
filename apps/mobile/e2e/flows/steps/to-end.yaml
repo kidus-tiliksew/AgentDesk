@@ -1,0 +1,8 @@
+# Scrolls to the end of a screen, for the reason that to-top.yaml gives.
+appId: sh.kidus.agentdesk
+---
+- repeat:
+    times: 3
+    commands:
+      - swipe: { start: "50%,60%", end: "50%,20%" }
+- waitForAnimationToEnd: { timeout: 3000 }

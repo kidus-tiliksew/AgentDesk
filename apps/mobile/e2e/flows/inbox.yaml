@@ -26,7 +26,7 @@ appId: sh.kidus.agentdesk
 - scrollUntilVisible: { element: "(Agent: Web agent, )?Working, Moves the web shop, Topic acme/web, 3 pending decisions, Updated .*", direction: DOWN, label: "inbox: agent facts" }
 
 # The filter keeps a topic and its children in both sections (AC-2.4).
-- scrollUntilVisible: { element: "Topic: acme/web", direction: UP }
+- runFlow: steps/to-top.yaml
 - tapOn: "Topic: acme/web"
 - extendedWaitUntil: { notVisible: "Decision: Rotate the signing key.*", timeout: 10000 }
 - assertVisible: "3"
@@ -36,6 +36,7 @@ appId: sh.kidus.agentdesk
 - assertVisible: "1 live"
 - assertNotVisible: { text: "Agent: Site agent.*", label: "inbox: filter by topic" }
 - takeScreenshot: filtered
+- runFlow: steps/to-top.yaml
 - runFlow: { file: steps/last-chips.yaml, env: { TO: "Topic: acme/web/cart" } }
 - tapOn: "Topic: acme/web/cart"
 - extendedWaitUntil: { visible: "No live agents in acme/web/cart.", timeout: 10000, label: "inbox: filter without agents" }
@@ -78,11 +79,11 @@ appId: sh.kidus.agentdesk
 - extendedWaitUntil: { notVisible: "Decision: Ship the new copy.*|Show 1 more", timeout: 5000, label: "inbox: live cancellation" }
 
 # The rows open their screens.
-- scrollUntilVisible: { element: "Agent: Site agent.*", direction: DOWN }
+- runFlow: steps/to-end.yaml
 - tapOn: "Agent: Site agent.*"
 - extendedWaitUntil: { visible: "Timeline", timeout: 15000, label: "inbox: open an agent" }
 - runFlow: steps/go-back.yaml
-- scrollUntilVisible: { element: "Decision: Rotate the signing key.*", direction: UP }
+- runFlow: steps/to-top.yaml
 - tapOn: "Decision: Rotate the signing key.*"
 - extendedWaitUntil: { visible: "Add note", timeout: 15000, label: "inbox: open a decision" }
 - runFlow: steps/go-back.yaml

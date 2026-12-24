@@ -24,38 +24,39 @@ appId: sh.kidus.agentdesk
 - runFlow:
     file: steps/set-time.yaml
     env: { FIELD: "Quiet hours end", HOUR: "22", DOWN: "3", UP: "0", PERIOD: "yes", SHOWN: "10:00.PM" }
-- scrollUntilVisible: { element: "Stale threshold in minutes.*|30", direction: DOWN }
+- runFlow: steps/to-end.yaml
 - tapOn: { text: "Stale threshold in minutes.*|30", point: "85%,50%" }
 - eraseText: 3
 - inputText: "4"
 - runFlow: steps/leave-number.yaml
+- assertVisible: "4"
 - tapOn: "Save settings"
-- scrollUntilVisible: { element: "Enter a whole number of minutes from 5 to 240.", direction: DOWN, label: "notifications: threshold limits" }
-- scrollUntilVisible: { element: "Quiet hours must start and end at different times.", direction: UP, label: "notifications: equal times" }
+- extendedWaitUntil: { visible: "Enter a whole number of minutes from 5 to 240.", timeout: 15000, label: "notifications: threshold limits" }
+- assertVisible: { text: "Quiet hours must start and end at different times.", label: "notifications: equal times" }
 - takeScreenshot: refused-settings
 
 # Every field gets another value.
-- scrollUntilVisible: { element: "Quiet hours start.*", direction: UP }
+- runFlow: steps/to-top.yaml
 - runFlow:
     file: steps/set-time.yaml
     env: { FIELD: "Quiet hours start", HOUR: "21", DOWN: "0", UP: "1", PERIOD: "no", SHOWN: "9:00.PM" }
 - extendedWaitUntil: { notVisible: "Quiet hours must start and end at different times.", timeout: 10000 }
 - tapOn: { text: "Urgent decisions still push", rightOf: "Urgent decisions still push" }
 - extendedWaitUntil: { visible: "Urgent decisions go to the digest during quiet hours, like everything else.", timeout: 10000 }
-- scrollUntilVisible: { element: "Digest time.*", direction: DOWN }
+- runFlow: steps/to-end.yaml
 - runFlow:
     file: steps/set-time.yaml
     env: { FIELD: "Digest time", HOUR: "08", DOWN: "0", UP: "1", PERIOD: "no", SHOWN: "8:00.AM" }
-- scrollUntilVisible: { element: "Stale threshold in minutes.*|4", direction: DOWN }
 - tapOn: { text: "Stale threshold in minutes.*|4", point: "85%,50%" }
 - eraseText: 3
 - inputText: "45"
 - runFlow: steps/leave-number.yaml
+- assertVisible: "45"
 
 # The time zone sheet: no match, no such zone, a zone by its name, a match without
 # a choice, and a choice. The first zone is this machine's own, so the check of
 # Cancel starts from the zone that the person typed.
-- scrollUntilVisible: { element: "Time zone, .*", direction: DOWN }
+- runFlow: steps/to-end.yaml
 - tapOn: "Time zone, .*"
 - extendedWaitUntil: { visible: "Search time zones.*|Search, for example Berlin", timeout: 10000 }
 - tapOn: "Search time zones.*|Search, for example Berlin"
@@ -108,24 +109,28 @@ appId: sh.kidus.agentdesk
 - assertVisible: "Quiet hours start, 21:00|9:00.PM"
 - assertVisible: "Quiet hours end, 22:00|10:00.PM"
 - assertVisible: "Urgent decisions go to the digest during quiet hours, like everything else."
-- scrollUntilVisible: { element: "Digest time, 08:00|8:00.AM", direction: DOWN }
-- scrollUntilVisible: { element: "45", direction: DOWN }
-- scrollUntilVisible: { element: "Time zone, Europe/Berlin", direction: DOWN, label: "notifications: save" }
+- runFlow: steps/to-end.yaml
+- assertVisible: "Digest time, 08:00|8:00.AM"
+- assertVisible: "45"
+- assertVisible: { text: "Time zone, Europe/Berlin", label: "notifications: save" }
 
 # A dropped edit leaves the saved value.
 - tapOn: { text: "Stale threshold in minutes.*|45", point: "85%,50%" }
 - eraseText: 3
 - inputText: "50"
 - runFlow: steps/leave-number.yaml
+- assertVisible: "50"
 - runFlow: steps/go-back.yaml
 - extendedWaitUntil: { visible: "(?i)discard changes", timeout: 10000 }
 - tapOn: { text: "(?i)discard changes", index: -1 }
 - extendedWaitUntil: { visible: "Connections", timeout: 15000 }
 - tapOn: { text: "Notifications", index: -1 }
-- scrollUntilVisible: { element: "45", direction: DOWN, label: "notifications: discard" }
+- extendedWaitUntil: { visible: "Save settings", timeout: 15000 }
+- runFlow: steps/to-end.yaml
+- assertVisible: { text: "45", label: "notifications: discard" }
 
 # Quiet hours off is saved too.
-- scrollUntilVisible: { element: "Quiet hours", direction: UP }
+- runFlow: steps/to-top.yaml
 - tapOn: { text: "Urgent decisions still push", rightOf: "Urgent decisions still push" }
 - extendedWaitUntil: { visible: "Urgent decisions still push during quiet hours.", timeout: 10000 }
 - tapOn: { text: "Quiet hours", rightOf: "Quiet hours", index: 0 }

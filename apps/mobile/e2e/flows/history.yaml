@@ -131,6 +131,7 @@ appId: sh.kidus.agentdesk
 
 # The second page.
 - scrollUntilVisible: { element: "Load more", direction: DOWN, timeout: 60000, speed: 80 }
+- runFlow: steps/to-end.yaml
 - tapOn: "Load more"
 - scrollUntilVisible: { element: "Decision: Batch item 1(, .*)?", direction: DOWN, timeout: 60000, speed: 80, label: "history: load more" }
 - assertNotVisible: "Load more"
@@ -142,8 +143,7 @@ appId: sh.kidus.agentdesk
 
 # A topic applies at once, also while the search still has the keyboard
 # (component-mobile-app §Screens, State and Topic).
-- scrollUntilVisible: { element: "Search history.*|Search titles.*", direction: UP }
-- waitForAnimationToEnd: { timeout: 3000 }
+- runFlow: steps/to-top.yaml
 - runFlow: steps/first-chips.yaml
 - tapOn: "Search history.*|Search titles.*"
 - inputText: "batch"
