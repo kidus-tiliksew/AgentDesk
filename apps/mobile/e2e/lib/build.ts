@@ -119,18 +119,22 @@ async function buildAndroid(mobile: string, context: BuildContext): Promise<stri
     [
       "app:assembleRelease",
       `-PreactNativeArchitectures=${ANDROID_ABI}`,
+      // A store check of the source that takes minutes and changes no output.
+      ...["-x", "lintVitalRelease"],
       "--no-daemon",
       "--console=plain",
     ],
     { ...context, cwd: android, timeoutMs: TIMEOUTS.build },
   );
-  const outputs = join(android, "app/build");
-  checkBundle(
-    readFileSync(
-      join(outputs, "generated/assets/createBundleReleaseJsAndAssets/index.android.bundle"),
-    ),
-  );
-  return join(outputs, "outputs/apk/release/app-release.apk");
+  const apk = join(android, "app/build/outputs/apk/release/app-release.apk");
+  // Checks the JavaScript that the finished app holds, not a file beside it.
+  const unpacked = join(android, "app/build/e2e");
+  await run("unzip", ["-o", "-q", apk, "assets/index.android.bundle", "-d", unpacked], {
+    ...context,
+    timeoutMs: TIMEOUTS.deviceCommand,
+  });
+  checkBundle(readFileSync(join(unpacked, "assets/index.android.bundle")));
+  return apk;
 }
 
 async function buildIos(mobile: string, context: BuildContext): Promise<string> {

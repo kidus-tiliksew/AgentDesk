@@ -10,6 +10,8 @@ import type { Redactor } from "./redact.ts";
 // file, and secrets never travel in arguments, which other users can read.
 
 export type Env = Record<string, string>;
+// The caller's environment, in which a variable can be missing.
+export type Variables = Record<string, string | undefined>;
 
 type Common = {
   cwd?: string;
@@ -45,7 +47,7 @@ const PASSED = [
   "GRADLE_USER_HOME",
 ];
 
-export function baseEnv(source: NodeJS.ProcessEnv = process.env): Env {
+export function baseEnv(source: Variables = process.env): Env {
   const env: Env = { CI: "1" };
   for (const name of PASSED) {
     const value = source[name];

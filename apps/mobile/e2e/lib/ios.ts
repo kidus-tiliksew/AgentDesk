@@ -6,21 +6,28 @@ import { baseEnv, type RunOptions, run } from "./exec.ts";
 // The iPhone: a new simulator of a pinned model and iOS version. It shares this
 // machine's network, so 127.0.0.1 is already the private backend.
 
-type Runtime = { identifier: string; version: string; isAvailable: boolean; platform?: string };
+type Runtime = {
+  identifier: string;
+  version: string;
+  isAvailable: boolean;
+  supportedDeviceTypes: { name: string }[];
+};
 type Common = Pick<RunOptions, "redactor" | "signal"> & {
   logs: string;
   version: string;
   runId: string;
 };
 
-// The installed runtime for an iOS version, from `simctl list runtimes --json`,
-// or null.
+// The installed runtime of an iOS version that can run the suite's iPhone, from
+// `simctl list runtimes --json`, or null. Xcode can hold two runtimes of one
+// version, one of them for a single other model.
 export function findRuntime(list: string, version: string): string | null {
   const { runtimes } = JSON.parse(list) as { runtimes: Runtime[] };
   const found = runtimes.find(
     (runtime) =>
       runtime.isAvailable &&
       runtime.identifier.includes(".SimRuntime.iOS-") &&
+      runtime.supportedDeviceTypes.some(({ name }) => name === IOS_DEVICE) &&
       (runtime.version === version || runtime.version.startsWith(`${version}.`)),
   );
   return found?.identifier ?? null;
@@ -46,7 +53,9 @@ export function iosPhone(common: Common): Device {
     async boot() {
       const runtime = findRuntime(await simctl(["list", "runtimes", "--json"]), common.version);
       if (runtime === null) {
-        throw new Error(`The iOS ${common.version} simulator runtime is not installed.`);
+        throw new Error(
+          `No iOS ${common.version} simulator runtime for an ${IOS_DEVICE} is installed.`,
+        );
       }
       const created = await simctl([
         "create",

@@ -647,5 +647,3 @@ exports[`without the suite's variable the resolved configuration is the store bu
   "version": "1.2",
 }
 `;
-
-exports[`without the suite's variable the resolved configuration is the store build's: the suite's additions 1`] = `[]`;

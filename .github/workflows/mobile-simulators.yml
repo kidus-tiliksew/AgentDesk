@@ -62,7 +62,7 @@ jobs:
           platform-tools emulator "system-images;android-35;google_apis;x86_64" > /dev/null
 
       - name: Run the suite
-        run: apps/mobile/e2e/run android signup
+        run: apps/mobile/e2e/run android answers
         env:
           CLERK_E2E_SECRET_KEY: ${{ secrets.CLERK_E2E_SECRET_KEY }}
 
@@ -111,7 +111,7 @@ jobs:
         run: *maestro
 
       - name: Run the suite
-        run: apps/mobile/e2e/run ios signup
+        run: apps/mobile/e2e/run ios answers
         env:
           CLERK_E2E_SECRET_KEY: ${{ secrets.CLERK_E2E_SECRET_KEY }}
 

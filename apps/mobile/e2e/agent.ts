@@ -76,12 +76,22 @@ export class Agent {
   }
 
   // Polls at the interval the gateway asked for until the person approves in
-  // the app, and collects one connection per harness.
+  // the app, and collects one connection per harness. A failed poll is repeated
+  // until the code expires, as the installer does: a busy machine can make the
+  // local backend miss one.
   async collect(signIn: SignIn, harnesses: string[], signal: AbortSignal): Promise<Connection[]> {
+    let lastFailure = "";
     while (Date.now() < signIn.expiresAt) {
-      const body = await this.post("/device/poll", { device_secret: signIn.deviceSecret }, signal);
+      let body: { status: string; connections?: Connection[] };
+      try {
+        body = await this.post("/device/poll", { device_secret: signIn.deviceSecret }, signal);
+      } catch (error) {
+        lastFailure = `. The last failed poll: ${error instanceof Error ? error.message : error}`;
+        await sleep(signIn.intervalMs, signal);
+        continue;
+      }
       if (body.status === "approved") {
-        const connections: Connection[] = body.connections;
+        const connections = body.connections ?? [];
         for (const { token } of connections) {
           this.learned(token);
         }
@@ -96,7 +106,7 @@ export class Agent {
       }
       await sleep(signIn.intervalMs, signal);
     }
-    throw new Error("Nobody approved the sign-in before its code expired");
+    throw new Error(`Nobody approved the sign-in before its code expired${lastFailure}`);
   }
 
   // Opens an MCP session with a connection's token and returns its tools.

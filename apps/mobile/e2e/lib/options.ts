@@ -1,4 +1,5 @@
 import { CLERK_PUBLISHABLE_KEY, IOS_RUNTIME } from "./config.ts";
+import type { Variables } from "./exec.ts";
 
 // The command's arguments and environment. Everything here is checked before
 // the suite starts or writes anything.
@@ -72,7 +73,7 @@ export function clerkSecretKey(value: string | undefined): string | null {
   return key;
 }
 
-export function readOptions(args: string[], env: NodeJS.ProcessEnv): Options {
+export function readOptions(args: string[], env: Variables): Options {
   const { platform, flows } = parseArguments(args);
   const clerkPublishableKey = env.CLERK_E2E_PUBLISHABLE_KEY?.trim() || CLERK_PUBLISHABLE_KEY;
   const iosRuntime = env.E2E_IOS_RUNTIME?.trim() || IOS_RUNTIME;

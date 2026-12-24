@@ -3,7 +3,7 @@ import { delimiter, join } from "node:path";
 import { ANDROID_IMAGE, androidTools } from "./android.ts";
 import { BACKEND_PORTS, portInUse } from "./backend.ts";
 import { IOS_DEVICE, MAESTRO_MAJOR, MIN_XCODE } from "./config.ts";
-import { baseEnv, type RunOptions, run } from "./exec.ts";
+import { baseEnv, type RunOptions, run, type Variables } from "./exec.ts";
 import { findRuntime } from "./ios.ts";
 import type { Options } from "./options.ts";
 
@@ -13,7 +13,7 @@ import type { Options } from "./options.ts";
 // What this machine offers. Tests replace it.
 export type Machine = {
   os: NodeJS.Platform;
-  env: NodeJS.ProcessEnv;
+  env: Variables;
   // Whether a command is on PATH.
   has: (command: string) => boolean;
   exists: (path: string) => boolean;
@@ -101,7 +101,7 @@ export async function preflight(
   }
   versions.push(
     options.platform === "android"
-      ? await checkAndroid(machine, problems)
+      ? await checkAndroid(machine, problems, need)
       : await checkIos(options.iosRuntime, machine, problems, need, output),
   );
   for (const port of BACKEND_PORTS) {
@@ -114,7 +114,12 @@ export async function preflight(
   return { problems, tools: versions.join("\n") };
 }
 
-async function checkAndroid(machine: Machine, problems: string[]): Promise<string> {
+async function checkAndroid(
+  machine: Machine,
+  problems: string[],
+  need: (command: string, how: string) => boolean,
+): Promise<string> {
+  need("unzip", "Install unzip.");
   const home = machine.env.ANDROID_HOME?.trim();
   if (!home || !machine.exists(home)) {
     problems.push("The Android SDK is missing. Install it and set ANDROID_HOME.");
@@ -168,12 +173,8 @@ async function checkIos(
   const runtimes = await output("xcrun", ["simctl", "list", "runtimes", "--json"]);
   if (runtimes !== null && findRuntime(runtimes, runtime) === null) {
     problems.push(
-      `The iOS ${runtime} simulator runtime is missing. Install it in Xcode's settings, or set E2E_IOS_RUNTIME to an installed version.`,
+      `The iOS ${runtime} simulator runtime for an ${IOS_DEVICE} is missing. Install it in Xcode's settings, or set E2E_IOS_RUNTIME to an installed version.`,
     );
-  }
-  const devices = await output("xcrun", ["simctl", "list", "devicetypes"]);
-  if (devices !== null && !devices.includes(`${IOS_DEVICE} (`)) {
-    problems.push(`Xcode has no ${IOS_DEVICE} simulator type.`);
   }
   return version;
 }

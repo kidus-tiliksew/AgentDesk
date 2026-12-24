@@ -182,3 +182,61 @@ Android offers no unlock requirement for a notification action. Android fixes a 
 ## Tests
 
 `pnpm test` in this directory runs the Jest suite. The root `pnpm check` runs it after typechecking, linting, and the Vitest suites.
+
+## Simulator suite
+
+The simulator suite taps through a Release build of the app on an Android emulator or an iOS simulator (`component-mobile-app` §Simulator suite). A script plays the coding agent through the gateway at the same time. No pull request check runs it.
+
+From the repository root:
+
+```sh
+# All flows
+apps/mobile/e2e/run android
+apps/mobile/e2e/run ios
+
+# One flow, or several
+apps/mobile/e2e/run android pair
+apps/mobile/e2e/run ios answers
+```
+
+| Flow | What passes it |
+| --- | --- |
+| `signup` | A new address signs up with a code and reaches the empty inbox. |
+| `pair` | The app approves an installer code and lists the connection. The agent script collects the connection and calls `status` with it. |
+| `answers` | The app answers one decision of each input type, one of them from its inbox card with Undo on offer. The agent script reads the same five answers back with `check`. |
+
+Each flow signs up its own account and needs no other flow. On GitHub, run the **Mobile simulators** workflow by hand for a branch or tag. It runs every flow on both platforms.
+
+### What it needs
+
+The command checks all of this first, and names everything that is missing.
+
+- **Both platforms:** Git, pnpm, Node 22.18 or a later Node 22, JDK 17 or later, and [Maestro](https://maestro.dev) 2 on `PATH`. The workflow pins the Maestro version. Ports 3210, 3211, and 8787 must be free, so stop `pnpm dev`. The run needs the internet for packages and for Clerk.
+- **Android:** `unzip`, `ANDROID_HOME`, and the SDK packages `platform-tools`, `emulator`, `cmdline-tools;latest`, and `system-images;android-35;google_apis;x86_64` (`arm64-v8a` on an ARM machine). Linux also needs read and write access to `/dev/kvm`.
+- **iOS:** a Mac with Xcode 27 or later, CocoaPods, and the iOS 27.2 simulator runtime.
+
+| Variable | Use |
+| --- | --- |
+| `CLERK_E2E_SECRET_KEY` | Optional. The `sk_test_` key of the Clerk development instance. With it, the private backend deletes each test user from Clerk, and the run checks that the user is gone. |
+| `CLERK_E2E_PUBLISHABLE_KEY` | Optional. Another Clerk development instance, set up as in section 2 and in test mode. |
+| `E2E_IOS_RUNTIME` | Optional. Another installed iOS version, for example `27.0`. |
+
+The command refuses `pk_live_` and `sk_live_` keys.
+
+### What it does
+
+1. It copies the source to a temporary directory and works only there. It never reads or changes your `.env.local`, `.env`, or `apps/gateway/.dev.vars`.
+2. It builds the app with `AGENTDESK_E2E_BUILD=1`, which only allows HTTP to the local backend on Android. Never set that variable for another build. The next run reuses the build while the app's source, dependencies, tools, and public configuration stay the same. The builds are in `~/.cache/agentdesk-e2e`.
+3. It starts a local Convex deployment and a local gateway with a new service secret, and creates a new phone.
+4. It runs each flow on a cleared app. A flow that fails in the app runs once more with a new account. A wrong answer is never retried.
+5. It deletes each account in the app, and then stops and removes everything it started, also after a failure or Ctrl-C.
+
+Clerk limits a development instance to 100 users by default. Without `CLERK_E2E_SECRET_KEY`, each attempt leaves its user in the instance, and the report names it.
+
+### Results
+
+Each run writes `apps/mobile/e2e/output/<platform>-<run>/`, which Git ignores: `report.md`, `results.json`, the logs, and each attempt's screenshots. The report names each flow that passed only after a retry. The logs hold no token or key. The command exits with 0 when every flow passed and everything was cleaned up, 1 when not, 2 when it refused to start, and 130 when you stopped it.
+
+A pass does not show push delivery, notification buttons, lock-screen behavior, or Face ID. Those need the [device check](#device-check-before-each-store-release) on physical phones.
+
+`test/e2e-config.test.ts` proves that without `AGENTDESK_E2E_BUILD` the resolved Expo configuration is unchanged. After a deliberate change to `app.config.ts` or an Expo package, update its snapshot with `pnpm --filter @agentdesk/mobile test e2e-config -u`, and review the difference.
