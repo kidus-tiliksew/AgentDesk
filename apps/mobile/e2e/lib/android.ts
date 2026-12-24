@@ -139,7 +139,7 @@ export function androidPhone(common: Common): Device {
     },
     clipboard: async () => null,
     async paste() {
-      await adb(["shell", "input", "keyevent", "KEYCODE_PASTE"]);
+      await adb(["shell", "input", "keyevent", "KEYCODE_PASTE"], TIMEOUTS.evidence);
     },
     async saveLog(file) {
       await run(

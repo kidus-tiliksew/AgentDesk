@@ -109,7 +109,7 @@ export function iosPhone(common: Common): Device {
         await simctl(["install", id(), app]);
       }
     },
-    clipboard: () => simctl(["pbpaste", id()]),
+    clipboard: () => simctl(["pbpaste", id()], TIMEOUTS.evidence),
     paste: async () => undefined,
     async saveLog(file) {
       await simctlAlways(

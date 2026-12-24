@@ -36,7 +36,7 @@ appId: sh.kidus.agentdesk
 - assertVisible: "1 live"
 - assertNotVisible: { text: "Agent: Site agent.*", label: "inbox: filter by topic" }
 - takeScreenshot: filtered
-- scrollUntilVisible: { element: "Topic: acme/web/cart", direction: UP }
+- runFlow: { file: steps/last-chips.yaml, env: { TO: "Topic: acme/web/cart" } }
 - tapOn: "Topic: acme/web/cart"
 - extendedWaitUntil: { visible: "No live agents in acme/web/cart.", timeout: 10000, label: "inbox: filter without agents" }
 - assertNotVisible: "Decision: Add a loading state.*"

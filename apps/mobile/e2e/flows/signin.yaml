@@ -9,24 +9,22 @@ appId: sh.kidus.agentdesk
 - extendedWaitUntil: { visible: "Email address.*|you@example.com", timeout: 180000 }
 - runFlow: { file: steps/privacy-policy.yaml, label: "sign-in: privacy policy" }
 
-# A tap at a field's end puts the cursor behind its text.
 - tapOn: "Continue"
 - extendedWaitUntil: { visible: "Enter your email address.", timeout: 15000, label: "sign-in: empty address" }
 - tapOn: "Email address.*|you@example.com"
 - inputText: "not-an-address"
 - tapOn: "Continue"
 - extendedWaitUntil: { visible: ".*(invalid|valid email).*", timeout: 30000, label: "sign-in: invalid address" }
-- tapOn: { text: "Email address.*|not-an-address", point: "95%,50%" }
-- eraseText: 20
+- runFlow: { file: steps/clear-email.yaml, env: { TYPED: "not-an-address" } }
 - inputText: "other-${EMAIL}"
 - tapOn: "Continue"
 - extendedWaitUntil: { visible: "Check your email", timeout: 45000 }
 - assertVisible: "other-${EMAIL_PATTERN}"
 - tapOn: "Use a different email"
 - extendedWaitUntil: { visible: "Email address.*|other-.*", timeout: 15000, label: "sign-in: change the address" }
-- tapOn: { text: "Email address.*|other-.*", point: "95%,50%" }
-- eraseText: 60
+- runFlow: { file: steps/clear-email.yaml, env: { TYPED: "other-.*" } }
 - inputText: ${EMAIL}
+- extendedWaitUntil: { visible: "${EMAIL_PATTERN}", timeout: 15000 }
 - tapOn: "Continue"
 - extendedWaitUntil: { visible: "Check your email", timeout: 45000 }
 - tapOn: "Verify"

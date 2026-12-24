@@ -1,0 +1,16 @@
+# Empties the address field, which holds TYPED. A tap at its end puts the cursor
+# behind the text. A busy iPhone can miss some of the presses on the delete key,
+# so this goes on until the text is gone.
+appId: sh.kidus.agentdesk
+---
+- repeat:
+    times: 4
+    while: { visible: "${TYPED}" }
+    commands:
+      - tapOn: { text: "${TYPED}", point: "95%,50%" }
+      - eraseText: 60
+- repeat:
+    times: 2
+    commands:
+      - tapOn: { text: "Email address.*|you@example.com", point: "95%,50%" }
+      - eraseText: 20
