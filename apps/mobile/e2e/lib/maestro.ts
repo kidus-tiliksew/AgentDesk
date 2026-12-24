@@ -29,6 +29,9 @@ export type MaestroOptions = Pick<RunOptions, "redactor" | "signal"> & {
   // Whether the app can be showing a secret now. Maestro's own screenshot of a
   // failure is then not kept, because nobody can redact a picture.
   secretShown?: () => boolean;
+  // Whether to put Maestro's driver on the phone again. A Mac needs about two
+  // minutes for it, so a run keeps the driver until a flow fails.
+  newDriver?: boolean;
   // Scratch space and the kept evidence of this one run.
   scratch: string;
   evidence: string;
@@ -60,6 +63,7 @@ export async function runMaestro(options: MaestroOptions): Promise<void> {
       [
         ...["--device", options.device, "test"],
         ...["--debug-output", debug, "--flatten-debug-output"],
+        options.newDriver ? "--reinstall-driver" : "--no-reinstall-driver",
         ...variables,
         options.file,
       ],

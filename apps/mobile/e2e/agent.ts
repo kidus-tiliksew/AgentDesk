@@ -191,6 +191,18 @@ export class Agent {
     return JSON.parse(text).harness;
   }
 
+  // Ends a connection from its own machine, as the installer's uninstall does.
+  async disconnect(token: string, signal: AbortSignal): Promise<void> {
+    const response = await fetch(`${GATEWAY_URL}/device/connection`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+      signal: deadline(signal),
+    });
+    if (!response.ok) {
+      throw new Refusal("/device/connection", response.status, await response.text());
+    }
+  }
+
   private learnTokens({ connections = [], api_token }: Outcome): void {
     for (const { token } of [...connections, ...(api_token === undefined ? [] : [api_token])]) {
       this.learned(token);

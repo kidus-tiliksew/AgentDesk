@@ -234,6 +234,7 @@ async function pairedAgent(context: Context) {
   };
   return {
     variables: { CODE: signIn.code, MACHINE: machine },
+    connection,
     // Each session is one more agent on the same machine.
     session: async (display_name: string, topic: string, line: string) => {
       const tool = await agent.connect(await connection(), signal);
@@ -402,8 +403,8 @@ export const FLOWS: Record<FlowName, Flow> = {
   },
 
   inbox: async (context) => {
-    const { variables, session, work } = await pairedAgent(context);
-    const { signal } = context;
+    const { variables, connection, session, work } = await pairedAgent(context);
+    const { agent, signal } = context;
     const ids: Record<string, string> = {};
     let web: { tool: Tool; id: string };
     let site: { tool: Tool; id: string };
@@ -467,6 +468,9 @@ export const FLOWS: Record<FlowName, Flow> = {
           }
           await setStatus(web.tool, { topic: "acme/web", state: "done", line: "Moved" });
           await setStatus(site.tool, { topic: "acme/website", state: "done", line: "Written" });
+        },
+        disconnect: async () => {
+          await agent.disconnect((await connection()).token, signal);
         },
       },
     };

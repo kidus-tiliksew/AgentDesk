@@ -4,17 +4,6 @@
 appId: sh.kidus.agentdesk
 ---
 - runFlow: steps/sign-up.yaml
-- tapOn: "Enter installer code"
-- extendedWaitUntil: { visible: "Installer code.*", timeout: 15000, label: "inbox: enter installer code" }
-# The keyboard covers the tabs. Back leads to this tab on Android and to the
-# settings on iOS.
-- runFlow:
-    when: { platform: Android }
-    commands:
-      - hideKeyboard
-- runFlow: steps/go-back.yaml
-- tapOn: "Inbox.*"
-- extendedWaitUntil: { visible: "Connect your first machine", timeout: 15000 }
 - runFlow: steps/pair-machine.yaml
 - tapOn: "Inbox.*"
 - extendedWaitUntil: { visible: "All caught up", timeout: 15000, label: "inbox: nothing waits" }
@@ -99,3 +88,25 @@ appId: sh.kidus.agentdesk
 - runFlow: steps/back-to-inbox.yaml
 - runScript: { file: steps/tell.js, env: { STEP: "clear" } }
 - extendedWaitUntil: { visible: "All caught up", timeout: 5000, label: "inbox: everything settles" }
+
+# Without a machine the inbox explains how to connect one. This is the person's
+# first visit to the settings since the start of the app, so the code screen is
+# the first one of that tab. Its Back must still lead to the list of settings
+# (settings/_layout.tsx), and the list must not be lost.
+- runScript: { file: steps/tell.js, env: { STEP: "disconnect" } }
+- extendedWaitUntil: { visible: "Connect your first machine", timeout: 15000, label: "inbox: no machine" }
+- launchApp: { stopApp: true }
+- extendedWaitUntil: { visible: "Enter installer code", timeout: 60000 }
+- tapOn: "Enter installer code"
+- extendedWaitUntil: { visible: "Installer code.*", timeout: 15000, label: "inbox: enter installer code" }
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - hideKeyboard
+      - back
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - tapOn: { id: "BackButton", optional: true }
+- tapOn: "Settings"
+- extendedWaitUntil: { visible: "Connections", timeout: 15000, label: "settings: list after the installer code" }

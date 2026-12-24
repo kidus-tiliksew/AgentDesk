@@ -6,4 +6,7 @@ appId: sh.kidus.agentdesk
     while: { notVisible: "All topics" }
     commands:
       - swipe: { from: { text: "Topic: .*", index: 0 }, direction: RIGHT }
+# The chip can show only in part, and a tap on a moving row only stops it.
+- swipe: { from: { text: "Topic: .*", index: 0 }, direction: RIGHT }
+- waitForAnimationToEnd: { timeout: 3000 }
 - assertVisible: "All topics"

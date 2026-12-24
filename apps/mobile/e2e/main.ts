@@ -114,6 +114,8 @@ async function main(options: Options): Promise<number> {
     await step("Start the simulated phone", device.boot);
     await step("Install the app", () => device.install(app));
 
+    // A failure can come from the driver itself, so the next run gets a new one.
+    let newDriver = false;
     const env = maestroEnv(options.platform === "android" ? androidEnv() : baseEnv());
     const suite = await runSuite(options.flows, {
       runId,
@@ -122,6 +124,8 @@ async function main(options: Options): Promise<number> {
       phone: device,
       tap: async (file, variables, evidence, { signal, secrets, secretShown } = {}) => {
         await device.ready();
+        const reinstall = newDriver;
+        newDriver = true;
         await runMaestro({
           env,
           device: device.id(),
@@ -129,11 +133,13 @@ async function main(options: Options): Promise<number> {
           variables,
           secrets,
           secretShown,
+          newDriver: reinstall,
           scratch: join(workspace.temp, "maestro", evidence),
           evidence: join(output, "flows", evidence),
           redactor,
           signal,
         });
+        newDriver = false;
       },
       hide: (secret) => redactor.add(secret),
       saveLog: (evidence) => device.saveLog(join(output, "flows", evidence, "device.log")),

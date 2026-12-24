@@ -122,6 +122,7 @@ export const COVERAGE: Coverage[] = [
     "Open an agent": "inbox: open an agent",
     "Open a decision": "inbox: open a decision",
     "See everything settle": "inbox: everything settles",
+    "See the last machine go": "inbox: no machine",
   }),
   ...covered(INBOX, "answers", { "Approve from a card": "inbox: approve from a card" }),
   ...covered(INBOX, "outcomes", {
@@ -227,6 +228,10 @@ export const COVERAGE: Coverage[] = [
     "Try a failed deletion again": NEVER_FAILS,
   }),
 
+  ...covered(SETTINGS_STACK, "inbox", {
+    "Reach the settings after the inbox opened one of their screens":
+      "settings: list after the installer code",
+  }),
   ...covered(SETTINGS_STACK, "rules", {
     "Close the rule sheet": "rule: discard",
     "Return from a rule to the list": "rule: create",

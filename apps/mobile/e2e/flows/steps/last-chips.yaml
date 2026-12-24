@@ -7,4 +7,7 @@ appId: sh.kidus.agentdesk
     while: { notVisible: "${TO}" }
     commands:
       - swipe: { from: { text: "Topic: .*", index: 1 }, direction: LEFT }
+# The chip can show only in part, and a tap on a moving row only stops it.
+- swipe: { from: { text: "Topic: .*", index: 1 }, direction: LEFT }
+- waitForAnimationToEnd: { timeout: 3000 }
 - assertVisible: ${TO}
