@@ -15,7 +15,9 @@ import {
 // screen: red for urgent and destructive, amber for stale, green for answered
 // and live, grey for expired and cancelled. Every text color here, including
 // on its own pill tint (`pillAlpha`), measures at least 4.5:1 against the
-// background and card; `redFill` is the red behind white text.
+// background and card; `redFill` is the red behind white text. `tabIndicator`
+// is the pill behind Android's selected tab icon, which `accent` colors: the
+// two measure at least 4.5:1, the bar DEC-17(4) sets for text.
 export type Theme = {
   scheme: "light" | "dark";
   contrast: "normal" | "high";
@@ -37,6 +39,7 @@ export type Theme = {
   green: string;
   grey: string;
   tabBar: string;
+  tabIndicator: string;
   pillAlpha: number;
 };
 
@@ -61,6 +64,7 @@ const light: Theme = {
   green: "#12703a",
   grey: "#8e8e93",
   tabBar: "#f9f9f9",
+  tabIndicator: "#dcdcff",
   pillAlpha: 0.1,
 };
 
@@ -78,6 +82,7 @@ const lightHigh: Theme = {
   amber: "#6e4100",
   green: "#0c5a2c",
   grey: "#6c6c72",
+  tabIndicator: "#c7c7ff",
 };
 
 const dark: Theme = {
@@ -101,6 +106,7 @@ const dark: Theme = {
   green: "#34c46a",
   grey: "#8e8e93",
   tabBar: "#161618",
+  tabIndicator: "#322e5c",
   pillAlpha: 0.16,
 };
 
@@ -117,6 +123,7 @@ const darkHigh: Theme = {
   amber: "#ffc566",
   green: "#4cd982",
   grey: "#aeaeb2",
+  tabIndicator: "#433e76",
 };
 
 export const themes = { light, dark, lightHigh, darkHigh };
