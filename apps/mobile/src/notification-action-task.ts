@@ -1,17 +1,17 @@
-import { getClerkInstance } from "@clerk/expo";
-import { tokenCache } from "@clerk/expo/token-cache";
-import { ConvexHttpClient } from "convex/browser";
 import * as Notifications from "expo-notifications";
 import * as TaskManager from "expo-task-manager";
 import { Platform } from "react-native";
-import { loadNotificationActionBackground } from "../modules/notification-action-background";
+import {
+  loadNotificationActionBackground,
+  type NativeWindow,
+} from "../modules/notification-action-background";
 import { readConfig } from "./config";
 import {
   type AnswerClient,
   createAnswerSender,
   type HeadlessClerk,
 } from "./notification-action-auth";
-import { createActionWindows } from "./notification-action-background";
+import { createActionWindows, startActionResponseReplay } from "./notification-action-background";
 import {
   type ActionDeps,
   ANDROID_CHANNEL_ID,
@@ -50,9 +50,15 @@ function clerk(): HeadlessClerk {
   if (!result.ok) {
     throw new Error("AgentDesk is not configured");
   }
+  // Keep the auth SDK (including its optional native integrations) out of
+  // listener installation. Resolve the same singleton only for a valid press,
+  // after its native background window has been adopted.
+  const { getClerkInstance } = require("@clerk/expo") as typeof import("@clerk/expo");
   try {
     return getClerkInstance() as unknown as HeadlessClerk;
   } catch {
+    const { tokenCache } =
+      require("@clerk/expo/token-cache") as typeof import("@clerk/expo/token-cache");
     return getClerkInstance({
       publishableKey: result.config.clerkPublishableKey,
       tokenCache,
@@ -65,11 +71,14 @@ function client(): AnswerClient {
   if (!result.ok) {
     throw new Error("AgentDesk is not configured");
   }
+  const { ConvexHttpClient } = require("convex/browser") as typeof import("convex/browser");
   return new ConvexHttpClient(result.config.convexUrl);
 }
 
+const native = loadNotificationActionBackground();
+const windows = createActionWindows(native, warn);
 const deps: ActionDeps = {
-  window: createActionWindows(loadNotificationActionBackground(), warn),
+  window: windows,
   send: createAnswerSender({ clerk, client }),
   dismiss: (requestId) => Notifications.dismissNotificationAsync(requestId),
   notify: async (body, decisionId) => {
@@ -83,9 +92,16 @@ const deps: ActionDeps = {
 
 const registry = new ResponseRegistry();
 
-function handle(response: unknown): Promise<void> {
-  return handleNotificationResponse(response, registry, deps);
+function handle(response: unknown, window?: NativeWindow): Promise<void> {
+  return handleNotificationResponse(response, registry, deps, window);
 }
+
+export const stopNotificationActionReplay = startActionResponseReplay(native, handle, warn);
+const hot = (module as typeof module & { hot?: { dispose(callback: () => void): void } }).hot;
+hot?.dispose(() => {
+  stopNotificationActionReplay();
+  windows.dispose();
+});
 
 if (Platform.OS === "android") {
   TaskManager.defineTask(ACTION_TASK_NAME, ({ data }) => handle(data));

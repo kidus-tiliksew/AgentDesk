@@ -1,33 +1,15 @@
-import type { Answer, AnsweredVia, Decision, Option } from "@agentdesk/contract";
+import type { AnsweredVia, Decision } from "@agentdesk/contract";
 import type { FunctionReturnType } from "convex/server";
 import { View } from "react-native";
 import type { decisions } from "../../../convex/decisions/refs";
+import { formatAnswer } from "./format-answer";
 import { makeStyles, radius, spacing, type Theme, tint, useTheme } from "./theme";
 import { Card } from "./ui/card";
 import { Icon, type IconName } from "./ui/icon";
 import { AppText } from "./ui/text";
 
-// An option's label, or its id when the decision has no such option.
-function optionLabel(options: readonly Option[] | null, id: string) {
-  return options?.find((option) => option.id === id)?.label ?? id;
-}
-
-// An answer as the user reads it: Approve or Reject, option labels, or the
-// text itself. src/decision-detail.tsx re-exports it under its old name.
-export function formatAnswer(answer: Answer, options: readonly Option[] | null): string {
-  switch (answer.kind) {
-    case "approve":
-      return "Approve";
-    case "reject":
-      return "Reject";
-    case "option":
-      return optionLabel(options, answer.option_id);
-    case "options":
-      return answer.option_ids.map((id) => optionLabel(options, id)).join(", ");
-    case "text":
-      return answer.text;
-  }
-}
+// Preserve the UI export while notification actions import the pure formatter.
+export { formatAnswer } from "./format-answer";
 
 // A time on the decision screen: the clock time with "Today" or "Yesterday",
 // or the date as well when older. Settled times keep their minute, since

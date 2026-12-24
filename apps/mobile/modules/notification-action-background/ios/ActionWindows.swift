@@ -10,18 +10,6 @@ import UIKit
 // JavaScript finishes it or iOS expires it. iOS grants about 30 seconds; it
 // does not guarantee any duration.
 
-/// The AgentDesk category and action pairs whose button answers a decision.
-/// Default taps, other actions, and other categories get no background task.
-let answerActions: [String: Set<String>] = [
-  "decision-approve-reject": ["approve", "reject"],
-  "decision-choice-2": ["option-1", "option-2"],
-  "decision-choice-3": ["option-1", "option-2", "option-3"],
-]
-
-func isAnswerAction(categoryId: String, actionId: String) -> Bool {
-  return answerActions[categoryId]?.contains(actionId) == true
-}
-
 /// A window's state as JavaScript reads it. `unavailable` means iOS granted no
 /// background task, so the window protects nothing.
 enum ActionWindowState: String {
@@ -48,7 +36,8 @@ struct ActionWindow {
 /// of taking more background time. Each task ends once, when JavaScript
 /// finishes it or when iOS expires it. Ended windows stay readable, so a late
 /// begin cannot revive a window that already ended, until the registry drops
-/// the oldest ended entries past its bound.
+/// the oldest unpinned ended entries past its bound. Pending replay pins
+/// terminal evidence until JS accepts ownership.
 @MainActor
 final class ActionWindows {
   static let shared = ActionWindows()
@@ -58,10 +47,20 @@ final class ActionWindows {
   private var windows: [String: ActionWindow] = [:]
   private var keysById: [String: String] = [:]
   private var counter = 0
+  private var pinned = Set<String>()
 
   /// Called with a window id when iOS expires it, so the module can tell
   /// JavaScript.
   var onExpire: ((String) -> Void)?
+
+  // Replay retains terminal evidence until JS accepts ownership. A queued
+  // expired replay must never become a new background task after pruning.
+  func pin(id: String) { pinned.insert(id) }
+  func unpin(id: String) { pinned.remove(id); prune() }
+  func existing(id: String) -> ActionWindow? {
+    guard let key = keysById[id] else { return nil }
+    return windows[key]
+  }
 
   private static func key(requestId: String, actionId: String) -> String {
     return "\(requestId)\u{0}\(actionId)"
@@ -91,7 +90,7 @@ final class ActionWindows {
       // The window ended while the task was being granted.
       UIApplication.shared.endBackgroundTask(task)
     }
-    prune()
+    prune(keeping: id)
     return windows[key] ?? ActionWindow(id: id, task: .invalid, state: .unavailable, order: counter)
   }
 
@@ -124,12 +123,12 @@ final class ActionWindows {
   }
 
   /// Drops the oldest ended windows past the bound. Running windows stay.
-  private func prune() {
+  private func prune(keeping id: String? = nil) {
     guard windows.count > Self.limit else {
       return
     }
     let ended = windows
-      .filter { $0.value.state != .running }
+      .filter { $0.value.state != .running && $0.value.id != id && !pinned.contains($0.value.id) }
       .sorted { $0.value.order < $1.value.order }
     for (key, window) in ended.prefix(windows.count - Self.limit) {
       windows.removeValue(forKey: key)

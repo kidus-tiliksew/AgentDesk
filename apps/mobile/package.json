@@ -11,11 +11,13 @@
   "dependencies": {
     "@agentdesk/contract": "workspace:*",
     "@clerk/expo": "^4.10.1",
+    "@expo/metro-runtime": "~57.0.16",
     "@expo/vector-icons": "^15.1.1",
     "@react-native-community/datetimepicker": "9.1.0",
     "convex": "^1.46.0",
     "expo": "~57.0.27",
     "expo-application": "~57.0.3",
+    "expo-build-properties": "~57.0.24",
     "expo-clipboard": "~57.0.2",
     "expo-constants": "~57.0.21",
     "expo-crypto": "~57.0.3",
