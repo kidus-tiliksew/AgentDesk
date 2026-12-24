@@ -54,7 +54,15 @@ export function androidPhone(common: Common): Device {
   let port = 0;
   let emulator: Service | null = null;
   let ownsAdbServer = false;
-  const id = () => `emulator-${port}`;
+  // Once the run's emulator has stopped, another one can take its address, and
+  // the suite clears app data and deletes accounts. So the address is given out
+  // only while the run's own emulator runs.
+  const id = () => {
+    if (emulator === null || emulator.exited() !== null) {
+      throw new Error("The run's Android emulator is not running");
+    }
+    return `emulator-${port}`;
+  };
   const adb = (args: string[], timeoutMs = TIMEOUTS.deviceCommand) =>
     run(tools.adb, ["-s", id(), ...args], { env, log, redactor, timeoutMs, signal });
   // Cleanup runs after a stopped run too, so the run's signal does not stop it.
@@ -64,7 +72,6 @@ export function androidPhone(common: Common): Device {
   return {
     id,
     async boot() {
-      ownsAdbServer = !(await portInUse(ADB_SERVER_PORT));
       mkdirSync(avdHome, { recursive: true });
       await run(
         tools.avdmanager,
@@ -81,6 +88,8 @@ export function androidPhone(common: Common): Device {
       if (port > 5584) {
         throw new Error("Every Android emulator port from 5554 to 5585 is in use.");
       }
+      // The emulator and the commands below start an adb server if none runs.
+      ownsAdbServer = !(await portInUse(ADB_SERVER_PORT));
       const service = start(
         tools.emulator,
         [

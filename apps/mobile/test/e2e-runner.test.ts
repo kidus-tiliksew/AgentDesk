@@ -353,17 +353,38 @@ describe("a stopped run", () => {
     expect(calls()).toMatch(/simctl shutdown THE-UDID\nsimctl delete THE-UDID\n$/);
   });
 
-  test("still reaches the Android phone to delete the account", async () => {
-    process.env.ANDROID_HOME = join(scratch, "sdk");
-    tool(join(scratch, "sdk", "platform-tools"), "adb");
+  test("still reaches the Android phone, but never another one at its address", async () => {
+    const sdk = join(scratch, "sdk");
+    process.env.ANDROID_HOME = sdk;
+    tool(join(sdk, "platform-tools"), "adb", 'case "$*" in *boot_completed*) echo 1;; esac');
+    tool(join(sdk, "cmdline-tools/latest/bin"), "avdmanager");
+    tool(
+      join(sdk, "emulator"),
+      "emulator",
+      `echo $$ > ${join(scratch, "emulator")}; exec sleep 60`,
+    );
+    const stop = new AbortController();
     const phone = androidPhone({
       logs: scratch,
       temp: scratch,
       redactor: new Redactor(),
-      signal: AbortSignal.abort(),
+      signal: stop.signal,
     });
-    await phone.ready();
-    expect(calls()).toMatch(/wait-for-device\n.*reverse tcp:3210 tcp:3210\n$/);
+    await phone.boot();
+    stop.abort();
+    try {
+      await phone.ready();
+      expect(calls()).toMatch(/wait-for-device\n.*reverse tcp:3210 tcp:3210\n$/);
+      process.kill(Number(readFileSync(join(scratch, "emulator"), "utf8")), "SIGKILL");
+      await new Promise((settle) => setTimeout(settle, 200));
+      const before = calls();
+      await expect(phone.ready()).rejects.toThrow("not running");
+      await expect(phone.reset()).rejects.toThrow("not running");
+      expect(() => phone.id()).toThrow("not running");
+      expect(calls()).toBe(before);
+    } finally {
+      await phone.remove();
+    }
   });
 });
 
