@@ -31,8 +31,8 @@ appId: sh.kidus.agentdesk
 - scrollUntilVisible: { element: "Adyen.*", direction: DOWN, timeout: 30000 }
 - tapOn: "Adyen.*"
 - tapOn: "Add note"
-- extendedWaitUntil: { visible: "Note|Optional note", timeout: 10000 }
-- tapOn: "Note|Optional note"
+- extendedWaitUntil: { visible: "Note.*|Optional note", timeout: 10000 }
+- tapOn: "Note.*|Optional note"
 - inputText: "Finance has a contract"
 - tapOn: "Send answer"
 - extendedWaitUntil: { visible: "Answered.*Adyen.*", timeout: 20000, label: "decision: choose an option" }
@@ -83,8 +83,8 @@ appId: sh.kidus.agentdesk
 - extendedWaitUntil: { visible: "Removes two tables.", timeout: 15000, label: "decision: Markdown body" }
 - assertVisible: "Recommended: Reject"
 - tapOn: "Add note"
-- extendedWaitUntil: { visible: "Note|Optional note", timeout: 10000 }
-- tapOn: "Note|Optional note"
+- extendedWaitUntil: { visible: "Note.*|Optional note", timeout: 10000 }
+- tapOn: "Note.*|Optional note"
 - inputText: "Keep them until March"
 - tapOn: "Reject"
 - extendedWaitUntil: { visible: "Rejected.*", timeout: 20000, label: "decision: reject" }

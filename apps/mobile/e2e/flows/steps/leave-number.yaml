@@ -1,6 +1,6 @@
 # Closes a number keyboard, which has no return key on an iPhone. There the app
-# adds Done above it in the notification settings, and a tap beside the field
-# closes it on the install keys screen.
+# adds Done above it in the notification settings. On the install keys screen a
+# tap beside a control closes it, and this heading is clear of the keyboard.
 appId: sh.kidus.agentdesk
 ---
 - runFlow:
@@ -15,6 +15,6 @@ appId: sh.kidus.agentdesk
           commands:
             - tapOn: "Done"
       - runFlow:
-          when: { visible: "Expires after" }
+          when: { visible: "(?i)harnesses" }
           commands:
-            - tapOn: "Expires after"
+            - tapOn: "(?i)harnesses"

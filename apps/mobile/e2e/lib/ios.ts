@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { APP_ID, IOS_DEVICE, TIMEOUTS } from "./config.ts";
+import { APP_ID, APP_SCHEME, IOS_DEVICE, TIMEOUTS } from "./config.ts";
 import type { Device } from "./device.ts";
 import { baseEnv, type RunOptions, run } from "./exec.ts";
 
@@ -84,6 +84,17 @@ export function iosPhone(common: Common): Device {
       udid = created.trim().split("\n").at(-1) || null;
       signal?.throwIfAborted();
       await simctl(["bootstatus", id(), "-b"], TIMEOUTS.deviceBoot);
+      // The simulator asks before it opens a link from outside, and a tapped push
+      // never does. This records the person's yes in advance. Without it,
+      // flows/steps/open-link.yaml answers the question.
+      const approval = `com.apple.CoreSimulator.CoreSimulatorBridge-->${APP_SCHEME}`;
+      await simctl(
+        [
+          ...["spawn", id(), "defaults", "write"],
+          ...["com.apple.launchservices.schemeapproval", approval, APP_ID],
+        ],
+        TIMEOUTS.evidence,
+      ).catch(() => undefined);
     },
     async install(path) {
       app = path;

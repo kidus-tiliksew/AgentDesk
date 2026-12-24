@@ -16,8 +16,8 @@ export const FLOW_NAMES = [
   "outcomes",
   "agent-digest",
   "history",
-  "rules",
   "notifications",
+  "rules",
 ] as const;
 export type FlowName = (typeof FLOW_NAMES)[number];
 

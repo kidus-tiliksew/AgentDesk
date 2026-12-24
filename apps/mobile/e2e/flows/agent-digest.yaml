@@ -17,7 +17,7 @@ appId: sh.kidus.agentdesk
 - assertVisible: "https://agentdesk.kidus.sh/"
 - tapOn: "Open https://agentdesk.kidus.sh/"
 - extendedWaitUntil: { notVisible: "Release agent . acme/release", timeout: 30000, label: "agent: open link" }
-- takeScreenshot: opened-link
+- takeScreenshot: agent-link
 - launchApp: { stopApp: false }
 - extendedWaitUntil: { visible: "Release agent . acme/release", timeout: 30000 }
 - scrollUntilVisible: { element: "Builds the beta", direction: DOWN, label: "agent: history" }

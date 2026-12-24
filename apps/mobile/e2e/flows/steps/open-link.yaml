@@ -3,6 +3,7 @@
 appId: sh.kidus.agentdesk
 ---
 - openLink: ${LINK}
+- takeScreenshot: opened-link
 - runFlow:
     when: { platform: iOS, visible: "Open in .AgentDesk.*" }
     commands:

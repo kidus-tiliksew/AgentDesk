@@ -17,7 +17,7 @@ appId: sh.kidus.agentdesk
 - tapOn: "Answer text.*|Your answer"
 - inputText: "teal"
 - tapOn: "Add note"
-- tapOn: "Note|Optional note"
+- tapOn: "Note.*|Optional note"
 - inputText: "like the zebra page"
 - tapOn: "Send answer"
 - extendedWaitUntil: { visible: "Answered\\. teal.*", timeout: 20000 }

@@ -1,6 +1,8 @@
 // The simulator suite's fixed choices (component-mobile-app §Simulator suite).
 
 export const APP_ID = "sh.kidus.agentdesk";
+// The scheme of the app's own links (app.config.ts).
+export const APP_SCHEME = "agentdesk";
 
 // The private backend's loopback ports. The app's bundle holds CONVEX_URL, and
 // apps/gateway/wrangler.toml points the gateway at the Convex site port.
@@ -45,7 +47,7 @@ export const TIMEOUTS = {
   backendReady: 3 * MINUTE,
   deviceBoot: 15 * MINUTE,
   deviceCommand: 5 * MINUTE,
-  flow: 20 * MINUTE,
+  flow: 12 * MINUTE,
   // One act of the agent's half that a flow file waits for.
   step: 90_000,
   // How long the agent waits for an answer after the app has sent the last one.

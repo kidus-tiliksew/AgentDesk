@@ -18,7 +18,7 @@ appId: sh.kidus.agentdesk
 - eraseText: 3
 - inputText: "91"
 - runFlow: steps/leave-number.yaml
-- tapOn: "Machine limit.*|10"
+- tapOn: { text: "Machine limit.*|10", rightOf: "Machine limit" }
 - eraseText: 3
 - inputText: "0"
 - runFlow: steps/leave-number.yaml
@@ -52,7 +52,7 @@ appId: sh.kidus.agentdesk
 - eraseText: 3
 - inputText: "7"
 - runFlow: steps/leave-number.yaml
-- tapOn: "Machine limit.*|0"
+- tapOn: { text: "Machine limit.*|0", rightOf: "Machine limit" }
 - eraseText: 3
 - inputText: "1"
 - runFlow: steps/leave-number.yaml
