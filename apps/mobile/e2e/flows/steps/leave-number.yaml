@@ -1,5 +1,6 @@
-# Closes the number keyboard of the notification settings. The iPhone's has no
-# return key, so the app adds Done above it.
+# Closes a number keyboard, which has no return key on an iPhone. There the app
+# adds Done above it in the notification settings, and a tap beside the field
+# closes it on the install keys screen.
 appId: sh.kidus.agentdesk
 ---
 - runFlow:
@@ -9,4 +10,11 @@ appId: sh.kidus.agentdesk
 - runFlow:
     when: { platform: iOS }
     commands:
-      - tapOn: "Done"
+      - runFlow:
+          when: { visible: "Done" }
+          commands:
+            - tapOn: "Done"
+      - runFlow:
+          when: { visible: "Expires after" }
+          commands:
+            - tapOn: "Expires after"

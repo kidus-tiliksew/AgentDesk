@@ -60,7 +60,8 @@ appId: sh.kidus.agentdesk
 - tapOn: "State: Answered"
 - extendedWaitUntil: { visible: "Decision: Colour of the button.*", timeout: 10000, label: "history: search with a state" }
 - tapOn: "Clear search"
-- hideKeyboard
+- tapOn: "Search history.*|Search titles.*"
+- pressKey: Enter
 - tapOn: "State: Expired"
 - extendedWaitUntil: { visible: "(Decision: Keep the lease\\?, )?Expired\\. Expired without an answer.*", timeout: 10000 }
 - assertNotVisible: { text: "Decision: Empty the cache.*", label: "history: expired" }
@@ -106,12 +107,13 @@ appId: sh.kidus.agentdesk
 - assertVisible: "Decision: Empty the cache.*"
 - runScript: { file: steps/tell.js, env: { STEP: "kept" }, label: "history: cancel a deletion" }
 - swipe: { from: { text: "Decision: Empty the cache.*" }, direction: LEFT }
-# Only the button of the row that moved lies to the right of that row.
+# On Android the hidden buttons of the other rows are found too. This one is to
+# the right of its row, which moved, and the last one above the next row.
 - tapOn:
     text: "Delete"
     rightOf: "Decision: Empty the cache.*"
-    below: "Decision: Empty it every night.*"
-    index: 0
+    above: "Decision: Renew the lease.*"
+    index: -1
     label: "history: swipe a row"
 - extendedWaitUntil: { visible: "Delete .Empty the cache.*", timeout: 10000 }
 - tapOn: "(?i)delete decision"

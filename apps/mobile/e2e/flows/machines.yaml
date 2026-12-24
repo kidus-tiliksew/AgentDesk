@@ -72,12 +72,13 @@ appId: sh.kidus.agentdesk
 - extendedWaitUntil: { notVisible: "Its next request will fail.", timeout: 10000 }
 - assertVisible: { text: "Codex on ${MACHINE}-several.*", label: "connections: cancel a revocation" }
 - swipe: { from: { text: "Codex on ${MACHINE}-several.*" }, direction: LEFT }
-# Only the button of the row that moved lies to the right of that row.
+# On Android the hidden buttons of the other rows are found too. This one is to
+# the right of its row, which moved, and the last one above the next row.
 - tapOn:
     text: "Revoke"
     rightOf: "Codex on ${MACHINE}-several.*"
-    below: "Cursor on ${MACHINE}-several.*"
-    index: 0
+    above: "Claude Code on ${MACHINE}-several.*"
+    index: -1
     label: "connections: swipe a row"
 - extendedWaitUntil: { visible: "Its next request will fail.", timeout: 10000 }
 - tapOn: { text: "(?i)revoke", index: -1 }

@@ -17,18 +17,18 @@ appId: sh.kidus.agentdesk
 - tapOn: "Expiry in days.*|30"
 - eraseText: 3
 - inputText: "91"
-- hideKeyboard
+- runFlow: steps/leave-number.yaml
 - tapOn: "Machine limit.*|10"
 - eraseText: 3
 - inputText: "0"
-- hideKeyboard
+- runFlow: steps/leave-number.yaml
 - scrollUntilVisible: { element: "Ephemeral", direction: DOWN, centerElement: true }
 - tapOn: { text: "Ephemeral", rightOf: "Ephemeral" }
 - extendedWaitUntil: { visible: "A connection made with this key ends by itself.*", timeout: 10000 }
 - tapOn: "Idle limit in minutes.*|60"
 - eraseText: 3
 - inputText: "14"
-- hideKeyboard
+- runFlow: steps/leave-number.yaml
 - scrollUntilVisible: { element: "Create install key", direction: DOWN }
 - tapOn: "Create install key"
 - scrollUntilVisible: { element: "Enter a whole number of minutes from 15 to 1440.", direction: DOWN }
@@ -41,7 +41,7 @@ appId: sh.kidus.agentdesk
 # A persistent key for one machine and two harnesses.
 - tapOn: "Label.*"
 - inputText: "CI boxes"
-- hideKeyboard
+- pressKey: Enter
 - tapOn: "Claude Code"
 - tapOn: "Codex"
 - tapOn: "Cursor"
@@ -51,11 +51,11 @@ appId: sh.kidus.agentdesk
 - tapOn: "Expiry in days.*|91"
 - eraseText: 3
 - inputText: "7"
-- hideKeyboard
+- runFlow: steps/leave-number.yaml
 - tapOn: "Machine limit.*|0"
 - eraseText: 3
 - inputText: "1"
-- hideKeyboard
+- runFlow: steps/leave-number.yaml
 - scrollUntilVisible: { element: "Ephemeral", direction: DOWN, centerElement: true }
 - tapOn: { text: "Ephemeral", rightOf: "Ephemeral" }
 - extendedWaitUntil: { visible: "Turn on for short-lived sandboxes.*", timeout: 10000 }
@@ -78,7 +78,7 @@ appId: sh.kidus.agentdesk
 - copyTextFrom: { text: "Label.*|adk_.*" }
 - runScript: { file: steps/tell.js, env: { STEP: "pasted", VALUE: "${maestro.copiedText}" }, label: "install keys: copy" }
 - eraseText: 60
-- hideKeyboard
+- pressKey: Enter
 - runScript: { file: steps/tell.js, env: { STEP: "after-boxes-secret" } }
 
 # The gateway enforces its harnesses and its machine limit (AC-2.2, AC-2.4).
@@ -90,7 +90,7 @@ appId: sh.kidus.agentdesk
 - scrollUntilVisible: { element: "Label.*", direction: DOWN, centerElement: true }
 - tapOn: "Label.*"
 - inputText: "Sandboxes"
-- hideKeyboard
+- pressKey: Enter
 - scrollUntilVisible: { element: "Cursor", direction: DOWN, centerElement: true }
 - tapOn: "Cursor"
 - scrollUntilVisible: { element: "Ephemeral", direction: DOWN, centerElement: true }
@@ -99,7 +99,7 @@ appId: sh.kidus.agentdesk
 - tapOn: "Idle limit in minutes.*|60"
 - eraseText: 3
 - inputText: "15"
-- hideKeyboard
+- runFlow: steps/leave-number.yaml
 - scrollUntilVisible: { element: "Create install key", direction: DOWN }
 - runScript: { file: steps/tell.js, env: { STEP: "before-sandboxes-secret" } }
 - tapOn: "Create install key"

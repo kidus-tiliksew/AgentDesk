@@ -698,7 +698,7 @@ export const FLOWS: Record<FlowName, Flow> = {
             deadline: deadlineIn(2),
           });
           ids.defaulted = await ask(tool, "acme/lease", "Renew the lease?", {
-            deadline: deadlineIn(2),
+            deadline: deadlineIn(4),
             default: { kind: "approve" },
           });
           await readAnswers(tool, [ids.expired, ids.defaulted], TIMEOUTS.answer, signal);
