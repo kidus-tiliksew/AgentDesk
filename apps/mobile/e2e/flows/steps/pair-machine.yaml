@@ -6,8 +6,9 @@ appId: sh.kidus.agentdesk
 - extendedWaitUntil: { visible: "Connections.*", timeout: 15000 }
 - tapOn: "Connections.*"
 - extendedWaitUntil: { visible: "No machines connected", timeout: 20000 }
-- tapOn: { text: "Add machine", index: 0 }
-- extendedWaitUntil: { visible: "Installer code.*", timeout: 15000 }
+# The empty list has its own button below the one in the header.
+- tapOn: { text: "Add machine", index: -1 }
+- extendedWaitUntil: { visible: "Installer code.*", timeout: 15000, label: "connections: add the first machine" }
 - tapOn: "Installer code.*"
 - inputText: ${CODE}
 - tapOn: "Find machine"

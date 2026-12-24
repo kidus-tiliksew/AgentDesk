@@ -31,6 +31,11 @@ appId: sh.kidus.agentdesk
     commands:
       - runFlow: steps/go-back.yaml
 - extendedWaitUntil: { visible: "Needs you", timeout: 15000, label: "decision: back through the chain" }
+- tapOn: "Decision: Move the data tonight.*"
+- extendedWaitUntil: { visible: "Add note", timeout: 15000 }
+- tapOn: "Approve"
+- extendedWaitUntil: { visible: "Approved\\. By you in the app.*", timeout: 20000, label: "decision: approve" }
+- runFlow: steps/back-to-inbox.yaml
 
 # The deadline passes while the decision is open (REQ-5).
 - runScript: { file: steps/tell.js, env: { STEP: "ask-deadline" } }

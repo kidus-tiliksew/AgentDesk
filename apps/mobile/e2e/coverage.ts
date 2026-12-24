@@ -145,6 +145,7 @@ export const COVERAGE: Coverage[] = [
     "Clear a recommended option": "decision: clear a recommended option",
   }),
   ...covered(DECISION, "outcomes", {
+    Approve: "decision: approve",
     "Read the priority, deadline, default, topic, and body": "decision: details",
     "See that it is urgent": "decision: urgent",
     "Open the parent": "decision: open the parent",
@@ -298,6 +299,9 @@ export const COVERAGE: Coverage[] = [
     "Try again when the rule could not load, save, or be deleted": NEVER_FAILS,
   }),
 
+  ...covered(CONNECTIONS, "pair", {
+    "Add the first machine from the empty list": "connections: add the first machine",
+  }),
   ...covered(CONNECTIONS, "keys", {
     "Open it without a machine": "connections: empty",
     "Open the install keys": "connections: open install keys",
