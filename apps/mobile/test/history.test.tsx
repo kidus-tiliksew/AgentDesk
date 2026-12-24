@@ -218,6 +218,18 @@ function applyOtherTopic(text: string) {
   fireEvent.press(screen.getByRole("button", { name: "Apply topic" }));
 }
 
+// The innermost scroll view around an element.
+function scrollViewOf(element: ReturnType<typeof screen.getByRole>) {
+  let node = element.parent;
+  while (node !== null) {
+    if ((node.type as string) === "RCTScrollView") {
+      return node;
+    }
+    node = node.parent;
+  }
+  throw new Error("The element is in no scroll view");
+}
+
 async function openHistory() {
   signInAs("sess_a");
   renderApp("/history");
@@ -639,6 +651,26 @@ describe("search", () => {
     // A narrowed list keeps the chips of topics it no longer shows.
     expect(screen.getByRole("button", { name: "Topic: acmecorp" })).toBeOnTheScreen();
     expect(sentFilters()).toEqual([{}, { topic: "acme" }]);
+  });
+
+  // A press here does not pass through the native touch handling, so the prop
+  // stands for it: without "handled", the row takes the first tap while the
+  // keyboard is open and only closes the keyboard.
+  test("the topic row passes the first tap to its chips while the keyboard is open", async () => {
+    serveHistory([ship, billing, corp]);
+    await openHistory();
+    fireEvent.press(screen.getByRole("button", { name: "Topic: acme/billing" }));
+    expect(rowTitles()).toEqual(["Refund policy?"]);
+
+    const row = scrollViewOf(screen.getByRole("button", { name: "Topic: acmecorp" }));
+    expect(row.props.horizontal).toBe(true);
+    expect(row.props.keyboardShouldPersistTaps).toBe("handled");
+
+    fireEvent.press(screen.getByRole("button", { name: "Topic: acmecorp" }));
+
+    expect(screen.getByRole("button", { name: "Topic: acmecorp" })).toBeSelected();
+    expect(screen.getByRole("button", { name: "Topic: acme/billing" })).not.toBeSelected();
+    expect(rowTitles()).toEqual(["Rename the corp?"]);
   });
 
   test("another topic is normalized, applied, and offers its parent prefixes as chips", async () => {

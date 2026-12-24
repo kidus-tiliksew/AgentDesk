@@ -436,6 +436,20 @@ describe("push explanation", () => {
     expect(secureStore.values.get("agentdesk.pushIntro")).toBe("continue");
   });
 
+  // The explanation can open after a slow permission check, so a keyboard may
+  // still be open. "handled" lets the first tap reach its buttons then.
+  test("the explanation passes the first tap to its buttons", async () => {
+    await openInbox();
+
+    for (const name of ["Continue", "Not now"]) {
+      let node = (await screen.findByRole("button", { name })).parent;
+      while (node !== null && (node.type as string) !== "RCTScrollView") {
+        node = node.parent;
+      }
+      expect(node?.props.keyboardShouldPersistTaps).toBe("handled");
+    }
+  });
+
   test("a Continue from an earlier launch whose prompt never showed asks directly", async () => {
     secureStore.values.set("agentdesk.pushIntro", "continue");
     await openInbox();
