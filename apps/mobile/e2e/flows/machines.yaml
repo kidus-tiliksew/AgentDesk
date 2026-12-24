@@ -72,8 +72,13 @@ appId: sh.kidus.agentdesk
 - extendedWaitUntil: { notVisible: "Its next request will fail.", timeout: 10000 }
 - assertVisible: { text: "Codex on ${MACHINE}-several.*", label: "connections: cancel a revocation" }
 - swipe: { from: { text: "Codex on ${MACHINE}-several.*" }, direction: LEFT }
-- extendedWaitUntil: { visible: "Revoke", timeout: 10000, label: "connections: swipe a row" }
-- tapOn: "Revoke"
+# Only the button of the row that moved lies to the right of that row.
+- tapOn:
+    text: "Revoke"
+    rightOf: "Codex on ${MACHINE}-several.*"
+    below: "Cursor on ${MACHINE}-several.*"
+    index: 0
+    label: "connections: swipe a row"
 - extendedWaitUntil: { visible: "Its next request will fail.", timeout: 10000 }
 - tapOn: { text: "(?i)revoke", index: -1 }
 - extendedWaitUntil: { notVisible: "Codex on ${MACHINE}-several.*", timeout: 15000 }

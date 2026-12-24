@@ -1,0 +1,10 @@
+# Moves the row of topic chips until the chip TO shows, from its first chips to
+# its last.
+appId: sh.kidus.agentdesk
+---
+- repeat:
+    times: 6
+    while: { notVisible: "${TO}" }
+    commands:
+      - swipe: { from: { text: "Topic: .*", index: 1 }, direction: LEFT }
+- assertVisible: ${TO}

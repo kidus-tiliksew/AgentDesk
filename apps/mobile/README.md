@@ -202,8 +202,19 @@ apps/mobile/e2e/run ios answers
 | Flow | What passes it |
 | --- | --- |
 | `signup` | A new address signs up with a code and reaches the empty inbox. |
+| `signin` | The person signs out and returns to the same account, after a wrong code and a new one. The app says when the backend is out of reach. |
 | `pair` | The app approves an installer code and lists the connection. The agent script collects the connection and calls `status` with it. |
-| `answers` | The app answers one decision of each input type, one of them from its inbox card with Undo on offer. The agent script reads the same five answers back with `check`. |
+| `machines` | The app declines a code, refuses a wrong, an expired, and a locked one, and approves a Mac and several harnesses. The gateway refuses a revoked connection's next call. |
+| `keys` | The agent script enrolls machines with install keys from the app. The gateway refuses a revoked, expired, or full key. |
+| `answers` | The app answers decisions of each input type. The agent script reads the same answers and notes back with `check`. |
+| `inbox` | The order, the topic filter, Undo, and changes that arrive while the inbox shows. |
+| `outcomes` | Linked decisions, and each way that one settles while the app shows it. |
+| `agent-digest` | An agent's live status, and a digest opened by its link. |
+| `history` | Search, filters, a second page, and a deletion that the gateway confirms. |
+| `rules` | The gateway reports the action that a rule of the app chose. |
+| `notifications` | Every notification setting, read back after a return. |
+
+`e2e/coverage.ts` lists every route file and action with the check that covers it, or the reason that a simulator cannot. A Jest test fails when a route file or a check is missing from it. When you add or change an action, change its row and its flow too.
 
 Each flow signs up its own account and needs no other flow. On GitHub, run the **Mobile simulators** workflow by hand for a branch or tag. It runs every flow on both platforms.
 
@@ -211,7 +222,7 @@ Each flow signs up its own account and needs no other flow. On GitHub, run the *
 
 The command checks all of this first, and names everything that is missing.
 
-- **Both platforms:** Git, pnpm, Node 22.18 or a later Node 22, JDK 17 or later, and [Maestro](https://maestro.dev) 2 on `PATH`. The workflow pins the Maestro version. Ports 3210, 3211, and 8787 must be free, so stop `pnpm dev`. The run needs the internet for packages and for Clerk.
+- **Both platforms:** Git, pnpm, Node 22.18 or a later Node 22, JDK 17 or later, and [Maestro](https://maestro.dev) 2 on `PATH`. The workflow pins the Maestro version. Ports 3210, 3211, 3310, and 8787 must be free, so stop `pnpm dev`. The run needs the internet for packages and for Clerk.
 - **Android:** `unzip`, `ANDROID_HOME`, and the SDK packages `platform-tools`, `emulator`, `cmdline-tools;latest`, and `system-images;android-35;default;x86_64` (`arm64-v8a` on an ARM machine). Linux also needs read and write access to `/dev/kvm`.
 - **iOS:** a Mac with Xcode 27.2 selected, CocoaPods, and the iOS 27.2 simulator runtime. Both versions must match exactly, so `27.2.1` does not pass for `27.2`.
 
@@ -228,8 +239,8 @@ The command refuses `pk_live_` and `sk_live_` keys.
 
 1. It copies the source to a temporary directory and works only there. It never reads or changes your `.env.local`, `.env`, or `apps/gateway/.dev.vars`.
 2. It builds the app with `AGENTDESK_E2E_BUILD=1`, which lets the Android app use HTTP, so that it can reach the local backend. The setting covers every address, so never set that variable for another build. The next run reuses the build only while all of these stay the same: the app's source, the lockfile, the build steps in `e2e/lib/`, the public configuration, and the native tools. The tools are Node, and for Android the JDK and each installed SDK package that a build uses, with its revision. For iOS they are Xcode with its build number, and CocoaPods. A new release of a pod that the podspecs allow does not start a new build. The builds are in `~/.cache/agentdesk-e2e`, and you can delete them at any time.
-3. It starts a local Convex deployment and a local gateway with a new service secret, and creates a new phone. This deployment stops a function after 30 seconds instead of one, so a pass does not show that a function is fast enough for a hosted deployment.
-4. It runs each flow on a cleared app. A flow that fails in the app runs once more with a new account. A wrong answer is never retried.
+3. It starts a local Convex deployment and a local gateway with a new service secret, and creates a new phone. This deployment stops a function after 30 seconds instead of one, so a pass does not show that a function is fast enough for a hosted deployment. It also gets the functions of `e2e/fixtures/`, which move stored times into the past, so that a flow need not wait for a code to expire. No other deployment gets them.
+4. It runs each flow on a cleared app. A flow file can ask the agent script to act at an exact moment, through `e2e/flows/steps/tell.js`. A flow that fails in the app runs once more with a new account. A wrong answer is never retried.
 5. It deletes each account in the app, and then stops and removes everything it started, also after a failure or Ctrl-C.
 
 Clerk limits a development instance to 100 users by default. Without `CLERK_E2E_SECRET_KEY`, each attempt leaves its user in the instance, and the report names it.

@@ -12,7 +12,7 @@ appId: sh.kidus.agentdesk
 - extendedWaitUntil: { visible: "Notifications need a physical iPhone or Android phone.", timeout: 15000, label: "notifications: retry push" }
 
 # Quiet hours start at a window that crosses midnight.
-- tapOn: { text: "Quiet hours", index: -1 }
+- tapOn: { text: "Quiet hours", rightOf: "Quiet hours" }
 - extendedWaitUntil: { visible: "Quiet hours run overnight: from 22:00 until 07:00 the next day.", timeout: 10000, label: "notifications: overnight" }
 
 # Fields that cannot be saved.
@@ -34,7 +34,7 @@ appId: sh.kidus.agentdesk
     file: steps/set-time.yaml
     env: { FIELD: "Quiet hours start", HOUR: "21", DOWN: "0", UP: "1", PERIOD: "no" }
 - extendedWaitUntil: { notVisible: "Quiet hours must start and end at different times.", timeout: 10000 }
-- tapOn: { text: "Urgent decisions still push", index: -1 }
+- tapOn: { text: "Urgent decisions still push", rightOf: "Urgent decisions still push" }
 - extendedWaitUntil: { visible: "Urgent decisions go to the digest during quiet hours, like everything else.", timeout: 10000 }
 - runFlow:
     file: steps/set-time.yaml
@@ -110,9 +110,9 @@ appId: sh.kidus.agentdesk
 
 # Quiet hours off is saved too.
 - scrollUntilVisible: { element: "Urgent decisions still push", direction: UP }
-- tapOn: { text: "Urgent decisions still push", index: -1 }
+- tapOn: { text: "Urgent decisions still push", rightOf: "Urgent decisions still push" }
 - extendedWaitUntil: { visible: "Urgent decisions still push during quiet hours.", timeout: 10000 }
-- tapOn: { text: "Quiet hours", index: -1 }
+- tapOn: { text: "Quiet hours", rightOf: "Quiet hours" }
 - extendedWaitUntil: { notVisible: "Quiet hours start.*", timeout: 10000 }
 - tapOn: "Save settings"
 - extendedWaitUntil: { visible: "Settings saved.", timeout: 20000 }

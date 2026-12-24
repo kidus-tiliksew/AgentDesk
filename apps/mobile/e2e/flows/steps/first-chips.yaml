@@ -1,0 +1,9 @@
+# Moves the row of topic chips back to its first chip, All topics.
+appId: sh.kidus.agentdesk
+---
+- repeat:
+    times: 6
+    while: { notVisible: "All topics" }
+    commands:
+      - swipe: { from: { text: "Topic: .*", index: 0 }, direction: RIGHT }
+- assertVisible: "All topics"

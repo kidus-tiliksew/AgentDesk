@@ -74,7 +74,7 @@ appId: sh.kidus.agentdesk
 - tapOn: "Topic: acme/button"
 - extendedWaitUntil: { notVisible: "Decision: Empty the cache.*", timeout: 10000 }
 - assertVisible: { text: "Decision: Colour of the button.*", label: "history: filter by topic" }
-- scrollUntilVisible: { element: "Other topic", direction: RIGHT, centerElement: false }
+- runFlow: { file: steps/last-chips.yaml, env: { TO: "Other topic" } }
 - tapOn: "Other topic"
 - extendedWaitUntil: { visible: "Topic|acme/billing", timeout: 10000 }
 - tapOn: "Topic|acme/billing"
@@ -87,7 +87,7 @@ appId: sh.kidus.agentdesk
 - extendedWaitUntil: { visible: "Decision: Empty the cache.*", timeout: 10000, label: "history: type a topic" }
 - assertVisible: "Decision: Keep the lease.*"
 - assertNotVisible: "Decision: Batch item.*"
-- scrollUntilVisible: { element: "All topics", direction: LEFT, centerElement: false }
+- runFlow: steps/first-chips.yaml
 - tapOn: "All topics"
 - extendedWaitUntil: { visible: "Decision: Batch item 20.*", timeout: 10000, label: "history: all topics" }
 
@@ -106,8 +106,13 @@ appId: sh.kidus.agentdesk
 - assertVisible: "Decision: Empty the cache.*"
 - runScript: { file: steps/tell.js, env: { STEP: "kept" }, label: "history: cancel a deletion" }
 - swipe: { from: { text: "Decision: Empty the cache.*" }, direction: LEFT }
-- extendedWaitUntil: { visible: "Delete", timeout: 10000, label: "history: swipe a row" }
-- tapOn: "Delete"
+# Only the button of the row that moved lies to the right of that row.
+- tapOn:
+    text: "Delete"
+    rightOf: "Decision: Empty the cache.*"
+    below: "Decision: Empty it every night.*"
+    index: 0
+    label: "history: swipe a row"
 - extendedWaitUntil: { visible: "Delete .Empty the cache.*", timeout: 10000 }
 - tapOn: "(?i)delete decision"
 - extendedWaitUntil: { notVisible: "Decision: Empty the cache.*", timeout: 15000 }

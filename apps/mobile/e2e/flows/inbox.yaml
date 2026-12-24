@@ -51,14 +51,14 @@ appId: sh.kidus.agentdesk
 - tapOn: "Topic: acme/web/cart"
 - extendedWaitUntil: { visible: "No live agents in acme/web/cart.", timeout: 10000, label: "inbox: filter without agents" }
 - assertNotVisible: "Decision: Add a loading state.*"
-- scrollUntilVisible: { element: "Topic: ops", direction: RIGHT, centerElement: false }
+- runFlow: { file: steps/last-chips.yaml, env: { TO: "Topic: ops" } }
 - tapOn: "Topic: ops"
 - extendedWaitUntil: { visible: "No pending decisions in ops.", timeout: 10000, label: "inbox: filter without decisions" }
 # The topic leaves both lists, so the filter goes.
 - runScript: { file: steps/tell.js, env: { STEP: "finish-ops" } }
 - extendedWaitUntil: { visible: "Decision: Rotate the signing key.*", timeout: 5000, label: "inbox: filter resets" }
 - assertNotVisible: "Topic: ops"
-- scrollUntilVisible: { element: "All topics", direction: LEFT, centerElement: false }
+- runFlow: steps/first-chips.yaml
 - tapOn: "All topics"
 - assertVisible: { text: "Decision: Rotate the signing key.*", label: "inbox: all topics" }
 

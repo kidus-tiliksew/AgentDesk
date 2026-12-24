@@ -23,7 +23,7 @@ appId: sh.kidus.agentdesk
 - inputText: "0"
 - hideKeyboard
 - scrollUntilVisible: { element: "Ephemeral", direction: DOWN, centerElement: true }
-- tapOn: { text: "Ephemeral", index: -1 }
+- tapOn: { text: "Ephemeral", rightOf: "Ephemeral" }
 - extendedWaitUntil: { visible: "A connection made with this key ends by itself.*", timeout: 10000 }
 - tapOn: "Idle limit in minutes.*|60"
 - eraseText: 3
@@ -57,7 +57,7 @@ appId: sh.kidus.agentdesk
 - inputText: "1"
 - hideKeyboard
 - scrollUntilVisible: { element: "Ephemeral", direction: DOWN, centerElement: true }
-- tapOn: { text: "Ephemeral", index: -1 }
+- tapOn: { text: "Ephemeral", rightOf: "Ephemeral" }
 - extendedWaitUntil: { visible: "Turn on for short-lived sandboxes.*", timeout: 10000 }
 - scrollUntilVisible: { element: "Create install key", direction: DOWN }
 - runScript: { file: steps/tell.js, env: { STEP: "before-boxes-secret" } }
@@ -94,7 +94,7 @@ appId: sh.kidus.agentdesk
 - scrollUntilVisible: { element: "Cursor", direction: DOWN, centerElement: true }
 - tapOn: "Cursor"
 - scrollUntilVisible: { element: "Ephemeral", direction: DOWN, centerElement: true }
-- tapOn: { text: "Ephemeral", index: -1 }
+- tapOn: { text: "Ephemeral", rightOf: "Ephemeral" }
 - extendedWaitUntil: { visible: "Idle limit in minutes.*|60", timeout: 10000 }
 - tapOn: "Idle limit in minutes.*|60"
 - eraseText: 3
@@ -166,7 +166,7 @@ appId: sh.kidus.agentdesk
 - extendedWaitUntil: { visible: "(Install key Sandboxes, )?Expired\\. Cursor.*", timeout: 15000, label: "install keys: expired key" }
 - tapOn: "Revoke Sandboxes"
 - extendedWaitUntil: { visible: "Also disconnect 1 machine connected with this key", timeout: 10000 }
-- tapOn: { text: "Also disconnect 1 machine connected with this key", index: -1 }
+- tapOn: { text: "Also disconnect 1 machine connected with this key", rightOf: "Also disconnect 1 machine connected with this key" }
 - tapOn: "Revoke key"
 - extendedWaitUntil: { visible: "Its next installer run will be refused, and the 1 machine it connected is disconnected.", timeout: 10000 }
 - tapOn: { text: "(?i)revoke", index: -1 }
