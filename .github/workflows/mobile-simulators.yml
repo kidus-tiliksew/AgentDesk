@@ -104,11 +104,28 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
 
+      # The image already holds Java 17, so this job downloads none. Its default
+      # Java is another version, so the step selects 17 or fails.
+      # apps/mobile/test/e2e-workflow.test.ts runs this script.
       - name: Set up Java
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 17
+        shell: bash
+        run: |
+          set -euo pipefail
+          stop() {
+            echo "::error::JAVA_HOME_17_arm64 on runner image ${ImageOS:-unknown} ${ImageVersion:-unknown}: $1"
+            exit 1
+          }
+          java_home="${JAVA_HOME_17_arm64:-}"
+          [[ -n "$java_home" ]] || stop "the variable is not set, or it is empty."
+          [[ "$java_home" == /* && -d "$java_home" ]] || stop "$java_home is not a directory with a full path."
+          java="$java_home/bin/java"
+          [[ -f "$java" && -x "$java" ]] || stop "$java is missing or cannot be executed."
+          settings="$("$java" -XshowSettings:properties -version 2>&1)" || stop "$java failed with exit status $?."
+          version="$(sed -n 's/^[[:space:]]*java\.specification\.version = //p' <<< "$settings")"
+          [[ "$version" == 17 ]] || stop "$java reports Java '$version', not 17."
+          echo "Java $version: $java"
+          echo "JAVA_HOME=$java_home" >> "$GITHUB_ENV"
+          echo "$java_home/bin" >> "$GITHUB_PATH"
 
       - name: Install Maestro
         run: *maestro
