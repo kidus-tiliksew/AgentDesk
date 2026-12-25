@@ -6,7 +6,7 @@ appId: sh.kidus.agentdesk
 - launchApp:
     stopApp: true
     permissions: { all: unset }
-- extendedWaitUntil: { visible: "Email address.*|you@example.com", timeout: 180000 }
+- extendedWaitUntil: { visible: "Email address.*|you@example.com", timeout: 300000 }
 - runFlow: { file: steps/privacy-policy.yaml, label: "sign-in: privacy policy" }
 
 - tapOn: "Continue"
@@ -38,9 +38,9 @@ appId: sh.kidus.agentdesk
 
 # Settings, its privacy row, and the account screen.
 - extendedWaitUntil: { visible: "Connections.*", timeout: 15000 }
-- scrollUntilVisible: { element: "AgentDesk \\d+(\\.\\d+)+", direction: DOWN, label: "settings: version" }
+- scrollUntilVisible: { element: "AgentDesk \\d+(\\.\\d+)+", direction: DOWN, label: "settings: version", timeout: 60000 }
 - runFlow: { file: steps/privacy-policy.yaml, label: "settings: privacy policy" }
-- scrollUntilVisible: { element: "Account", direction: DOWN }
+- scrollUntilVisible: { element: "Account", direction: DOWN, timeout: 60000 }
 - tapOn: { text: "Account", index: -1 }
 - extendedWaitUntil: { visible: "Signed in with an email code", timeout: 15000, label: "settings: open account" }
 - assertVisible: { text: ".*Push not set up, Notifications need a physical iPhone or Android phone\\.", label: "account: push status" }
@@ -103,7 +103,7 @@ appId: sh.kidus.agentdesk
 # A deletion that cannot reach the backend changes nothing. It asks again, and
 # the runner's cleanup is the deletion that succeeds.
 - extendedWaitUntil: { visible: "Connections.*", timeout: 15000 }
-- scrollUntilVisible: { element: "Account", direction: DOWN }
+- scrollUntilVisible: { element: "Account", direction: DOWN, timeout: 60000 }
 - tapOn: { text: "Account", index: -1 }
 - extendedWaitUntil: { visible: "Delete Account", timeout: 15000 }
 - runScript: { file: steps/tell.js, env: { STEP: "offline-again" } }

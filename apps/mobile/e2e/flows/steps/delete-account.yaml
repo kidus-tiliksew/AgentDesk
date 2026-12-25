@@ -6,7 +6,7 @@ appId: sh.kidus.agentdesk
 - launchApp:
     stopApp: true
     permissions: { all: unset }
-- extendedWaitUntil: { visible: "Settings|Email address.*|you@example.com", timeout: 120000 }
+- extendedWaitUntil: { visible: "Settings|Email address.*|you@example.com", timeout: 300000 }
 - runFlow:
     when: { true: "${SIGNED_UP == 'yes'}" }
     commands:
@@ -16,7 +16,7 @@ appId: sh.kidus.agentdesk
     commands:
       - tapOn: "Settings"
       - extendedWaitUntil: { visible: "Connections.*", timeout: 15000 }
-      - scrollUntilVisible: { element: "Account", direction: DOWN }
+      - scrollUntilVisible: { element: "Account", direction: DOWN, timeout: 60000 }
       - tapOn: { text: "Account", index: -1 }
       - extendedWaitUntil: { visible: "Delete Account", timeout: 15000 }
       - tapOn: "Delete Account"

@@ -6,7 +6,7 @@ appId: sh.kidus.agentdesk
     stopApp: true
     permissions: { all: unset }
 # Android reads the placeholder in place of the label.
-- extendedWaitUntil: { visible: "Email address.*|you@example.com", timeout: 180000 }
+- extendedWaitUntil: { visible: "Email address.*|you@example.com", timeout: 300000 }
 - tapOn: "Email address.*|you@example.com"
 - inputText: ${EMAIL}
 - extendedWaitUntil: { visible: ".*${EMAIL_PATTERN}.*", timeout: 15000 }

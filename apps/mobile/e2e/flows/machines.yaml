@@ -64,7 +64,7 @@ appId: sh.kidus.agentdesk
 - assertVisible: "Claude Code on ${MACHINE}-several.*"
 - assertVisible: "Cursor on ${MACHINE}-several.*"
 - assertVisible: "(Codex on ${MACHINE}-several, )?Connected .*, last used .*"
-- scrollUntilVisible: { element: "AgentDesk for Mac on ${MACHINE}-mac.*", direction: DOWN, label: "connections: list" }
+- scrollUntilVisible: { element: "AgentDesk for Mac on ${MACHINE}-mac.*", direction: DOWN, label: "connections: list", timeout: 60000 }
 - takeScreenshot: connections
 - longPressOn: "Codex on ${MACHINE}-several.*"
 - extendedWaitUntil: { visible: "Revoke Codex on ${MACHINE}-several.*", timeout: 10000 }

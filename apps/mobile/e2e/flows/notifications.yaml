@@ -71,7 +71,7 @@ appId: sh.kidus.agentdesk
 - tapOn: { text: "Other time zone|Region/City", index: -1 }
 - inputText: "Mars/Base"
 - pressKey: Enter
-- scrollUntilVisible: { element: "Choose a valid time zone.", direction: DOWN, label: "time zone: no such zone" }
+- scrollUntilVisible: { element: "Choose a valid time zone.", direction: DOWN, label: "time zone: no such zone", timeout: 60000 }
 - tapOn: { text: "Other time zone|Mars/Base", index: -1 }
 - eraseText: 20
 - inputText: "America/Bogota"

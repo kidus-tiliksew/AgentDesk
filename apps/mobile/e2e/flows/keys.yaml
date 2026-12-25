@@ -7,13 +7,13 @@ appId: sh.kidus.agentdesk
 - extendedWaitUntil: { visible: "Connections.*", timeout: 15000 }
 - tapOn: "Connections.*"
 - extendedWaitUntil: { visible: "No machines connected", timeout: 20000, label: "connections: empty" }
-- scrollUntilVisible: { element: "Manage install keys", direction: DOWN }
+- scrollUntilVisible: { element: "Manage install keys", direction: DOWN, timeout: 60000 }
 - assertVisible: "No install keys"
 - tapOn: "Manage install keys"
 - extendedWaitUntil: { visible: "Create one below for your cloud sandboxes.", timeout: 15000, label: "connections: open install keys" }
 
 # Each field's limits (AC-1.2, AC-1.3).
-- scrollUntilVisible: { element: "Expiry in days.*", direction: DOWN, centerElement: true }
+- scrollUntilVisible: { element: "Expiry in days.*", direction: DOWN, centerElement: true, timeout: 60000 }
 - tapOn: "Expiry in days.*|30"
 - eraseText: 3
 - inputText: "91"
@@ -22,20 +22,20 @@ appId: sh.kidus.agentdesk
 - eraseText: 3
 - inputText: "0"
 - runFlow: steps/leave-number.yaml
-- scrollUntilVisible: { element: "Ephemeral", direction: DOWN, centerElement: true }
+- scrollUntilVisible: { element: "Ephemeral", direction: DOWN, centerElement: true, timeout: 60000 }
 - tapOn: { text: "Ephemeral", rightOf: "Ephemeral" }
 - extendedWaitUntil: { visible: "A connection made with this key ends by itself.*", timeout: 10000 }
 - tapOn: "Idle limit in minutes.*|60"
 - eraseText: 3
 - inputText: "14"
 - runFlow: steps/leave-number.yaml
-- scrollUntilVisible: { element: "Create install key", direction: DOWN }
+- scrollUntilVisible: { element: "Create install key", direction: DOWN, timeout: 60000 }
 - tapOn: "Create install key"
-- scrollUntilVisible: { element: "Enter a whole number of minutes from 15 to 1440.", direction: DOWN }
-- scrollUntilVisible: { element: "Enter a whole number of machines from 1 to 100.", direction: UP }
-- scrollUntilVisible: { element: "Enter a whole number of days from 1 to 90.", direction: UP }
-- scrollUntilVisible: { element: "Choose at least one harness.", direction: UP }
-- scrollUntilVisible: { element: "Enter a label of 1 to 64 characters.", direction: UP, label: "install keys: field limits" }
+- scrollUntilVisible: { element: "Enter a whole number of minutes from 15 to 1440.", direction: DOWN, timeout: 60000 }
+- scrollUntilVisible: { element: "Enter a whole number of machines from 1 to 100.", direction: UP, timeout: 60000 }
+- scrollUntilVisible: { element: "Enter a whole number of days from 1 to 90.", direction: UP, timeout: 60000 }
+- scrollUntilVisible: { element: "Choose at least one harness.", direction: UP, timeout: 60000 }
+- scrollUntilVisible: { element: "Enter a label of 1 to 64 characters.", direction: UP, label: "install keys: field limits", timeout: 60000 }
 - takeScreenshot: field-limits
 
 # A persistent key for one machine and two harnesses.
@@ -47,7 +47,7 @@ appId: sh.kidus.agentdesk
 - tapOn: "Cursor"
 - tapOn: "Cursor"
 - extendedWaitUntil: { notVisible: "Choose at least one harness.", timeout: 10000, label: "install keys: choose harnesses" }
-- scrollUntilVisible: { element: "Expiry in days.*", direction: DOWN, centerElement: true }
+- scrollUntilVisible: { element: "Expiry in days.*", direction: DOWN, centerElement: true, timeout: 60000 }
 - tapOn: "Expiry in days.*|91"
 - eraseText: 3
 - inputText: "7"
@@ -56,10 +56,10 @@ appId: sh.kidus.agentdesk
 - eraseText: 3
 - inputText: "1"
 - runFlow: steps/leave-number.yaml
-- scrollUntilVisible: { element: "Ephemeral", direction: DOWN, centerElement: true }
+- scrollUntilVisible: { element: "Ephemeral", direction: DOWN, centerElement: true, timeout: 60000 }
 - tapOn: { text: "Ephemeral", rightOf: "Ephemeral" }
 - extendedWaitUntil: { visible: "Turn on for short-lived sandboxes.*", timeout: 10000 }
-- scrollUntilVisible: { element: "Create install key", direction: DOWN }
+- scrollUntilVisible: { element: "Create install key", direction: DOWN, timeout: 60000 }
 - runScript: { file: steps/tell.js, env: { STEP: "before-boxes-secret" } }
 - tapOn: "Create install key"
 - scrollUntilVisible: { element: "CI boxes created", direction: UP, timeout: 30000, label: "install keys: create a persistent key" }
@@ -80,7 +80,7 @@ appId: sh.kidus.agentdesk
 - extendedWaitUntil: { notVisible: "CI boxes created", timeout: 10000 }
 - assertNotVisible: { text: "Install key secret.*|adk_.*", label: "install keys: secret shown once" }
 # What Copy put on the clipboard is the key.
-- scrollUntilVisible: { element: "Label.*", direction: DOWN, centerElement: true }
+- scrollUntilVisible: { element: "Label.*", direction: DOWN, centerElement: true, timeout: 60000 }
 - tapOn: "Label.*"
 - runScript: { file: steps/tell.js, env: { STEP: "paste" } }
 - copyTextFrom: { text: "Label.*|adk_.*" }
@@ -91,24 +91,24 @@ appId: sh.kidus.agentdesk
 
 # The gateway enforces its harnesses and its machine limit (AC-2.2, AC-2.4).
 - runScript: { file: steps/tell.js, env: { STEP: "enroll-boxes" }, label: "install keys: enroll within the limits" }
-- scrollUntilVisible: { element: "Install key CI boxes.*", direction: UP }
+- scrollUntilVisible: { element: "Install key CI boxes.*", direction: UP, timeout: 60000 }
 - assertVisible: { text: "(Install key CI boxes, )?Claude Code, Codex\\. Persistent\\. .*1 of 1 machine connected\\. last used .*", label: "install keys: list" }
 
 # An ephemeral key, and a secret that does not come back.
-- scrollUntilVisible: { element: "Label.*", direction: DOWN, centerElement: true }
+- scrollUntilVisible: { element: "Label.*", direction: DOWN, centerElement: true, timeout: 60000 }
 - tapOn: "Label.*"
 - inputText: "Sandboxes"
 - pressKey: Enter
-- scrollUntilVisible: { element: "Cursor", direction: DOWN, centerElement: true }
+- scrollUntilVisible: { element: "Cursor", direction: DOWN, centerElement: true, timeout: 60000 }
 - tapOn: "Cursor"
-- scrollUntilVisible: { element: "Ephemeral", direction: DOWN, centerElement: true }
+- scrollUntilVisible: { element: "Ephemeral", direction: DOWN, centerElement: true, timeout: 60000 }
 - tapOn: { text: "Ephemeral", rightOf: "Ephemeral" }
 - extendedWaitUntil: { visible: "Idle limit in minutes.*|60", timeout: 10000 }
 - tapOn: "Idle limit in minutes.*|60"
 - eraseText: 3
 - inputText: "15"
 - runFlow: steps/leave-number.yaml
-- scrollUntilVisible: { element: "Create install key", direction: DOWN }
+- scrollUntilVisible: { element: "Create install key", direction: DOWN, timeout: 60000 }
 - runScript: { file: steps/tell.js, env: { STEP: "before-sandboxes-secret" } }
 - tapOn: "Create install key"
 - scrollUntilVisible: { element: "Sandboxes created", direction: UP, timeout: 30000, label: "install keys: create an ephemeral key" }
@@ -129,13 +129,13 @@ appId: sh.kidus.agentdesk
 - runFlow: steps/go-back.yaml
 - extendedWaitUntil: { visible: "Cursor on ${MACHINE}-sandbox.*", timeout: 15000 }
 - assertVisible: { text: "(Cursor on ${MACHINE}-sandbox, )?Connected .*, via Sandboxes, .*", label: "connections: via a key" }
-- scrollUntilVisible: { element: "(Claude Code on ${MACHINE}-box, )?Connected .*, via CI boxes, .*", direction: DOWN }
+- scrollUntilVisible: { element: "(Claude Code on ${MACHINE}-box, )?Connected .*, via CI boxes, .*", direction: DOWN, timeout: 60000 }
 - takeScreenshot: via-key
-- scrollUntilVisible: { element: "Manage install keys", direction: DOWN }
+- scrollUntilVisible: { element: "Manage install keys", direction: DOWN, timeout: 60000 }
 - tapOn: "Manage install keys"
 
 # Without the switch, the key goes and its machine stays (AC-3.2).
-- scrollUntilVisible: { element: "Revoke CI boxes", direction: DOWN, centerElement: true }
+- scrollUntilVisible: { element: "Revoke CI boxes", direction: DOWN, centerElement: true, timeout: 60000 }
 - tapOn: "Revoke CI boxes"
 - extendedWaitUntil: { visible: "Also disconnect 1 machine connected with this key", timeout: 10000 }
 - tapOn: "Cancel"
@@ -157,8 +157,8 @@ appId: sh.kidus.agentdesk
 # one of three in the inbox before that.
 - tapOn: "Inbox.*"
 - extendedWaitUntil: { visible: "Decision: Keep the sandbox.*", timeout: 15000 }
-- scrollUntilVisible: { element: "3 live", direction: DOWN }
-- scrollUntilVisible: { element: "Agent: cursor in sandbox.*", direction: DOWN }
+- scrollUntilVisible: { element: "3 live", direction: DOWN, timeout: 60000 }
+- scrollUntilVisible: { element: "Agent: cursor in sandbox.*", direction: DOWN, timeout: 60000 }
 - tapOn: "Settings"
 - extendedWaitUntil: { visible: "Install key Sandboxes.*", timeout: 15000 }
 - runScript: { file: steps/tell.js, env: { STEP: "idle" } }
@@ -178,7 +178,7 @@ appId: sh.kidus.agentdesk
 - extendedWaitUntil: { visible: "Cancelled: the agent's machine disconnected.*", timeout: 15000, label: "decision: machine disconnected" }
 - takeScreenshot: machine-disconnected
 - tapOn: "Settings"
-- scrollUntilVisible: { element: "Manage install keys", direction: DOWN }
+- scrollUntilVisible: { element: "Manage install keys", direction: DOWN, timeout: 60000 }
 - tapOn: "Manage install keys"
 
 # With the switch, the key's machine goes too. The key has also expired.

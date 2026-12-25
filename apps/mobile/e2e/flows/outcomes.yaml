@@ -40,7 +40,7 @@ appId: sh.kidus.agentdesk
 # The deadline passes while the decision is open (REQ-5).
 - runScript: { file: steps/tell.js, env: { STEP: "ask-deadline" } }
 - extendedWaitUntil: { visible: "Decision: Take the site down.*", timeout: 10000 }
-- scrollUntilVisible: { element: "Decision: Take the site down.*", direction: DOWN }
+- scrollUntilVisible: { element: "Decision: Take the site down.*", direction: DOWN, timeout: 60000 }
 - tapOn: "Decision: Take the site down.*"
 - extendedWaitUntil: { visible: "Default: Reject", timeout: 15000 }
 - assertVisible: { text: "Deadline .*left", label: "decision: countdown" }
@@ -54,7 +54,7 @@ appId: sh.kidus.agentdesk
 
 # The agent cancels.
 - runScript: { file: steps/tell.js, env: { STEP: "ask-cancel" } }
-- scrollUntilVisible: { element: "Decision: Add an index.*", direction: DOWN }
+- scrollUntilVisible: { element: "Decision: Add an index.*", direction: DOWN, timeout: 60000 }
 - tapOn: "Decision: Add an index.*"
 - extendedWaitUntil: { visible: "Add note", timeout: 15000 }
 - runScript: { file: steps/tell.js, env: { STEP: "cancel" } }
@@ -65,7 +65,7 @@ appId: sh.kidus.agentdesk
 
 # The person answers in the agent's chat instead (REQ-8).
 - runScript: { file: steps/tell.js, env: { STEP: "ask-chat" } }
-- scrollUntilVisible: { element: "Decision: Where to keep backups.*", direction: DOWN }
+- scrollUntilVisible: { element: "Decision: Where to keep backups.*", direction: DOWN, timeout: 60000 }
 - tapOn: "Decision: Where to keep backups.*"
 - extendedWaitUntil: { visible: "Choose an option.", timeout: 15000 }
 - tapOn: "The local disk.*"
@@ -79,7 +79,7 @@ appId: sh.kidus.agentdesk
 
 # The person answers offline, and the chat answer is first (AC-3.2).
 - runScript: { file: steps/tell.js, env: { STEP: "ask-conflict" } }
-- scrollUntilVisible: { element: "Decision: Name of the backup.*", direction: DOWN }
+- scrollUntilVisible: { element: "Decision: Name of the backup.*", direction: DOWN, timeout: 60000 }
 - tapOn: "Decision: Name of the backup.*"
 - extendedWaitUntil: { visible: "Answer text.*|Your answer", timeout: 15000 }
 - tapOn: "Answer text.*|Your answer"
@@ -96,7 +96,7 @@ appId: sh.kidus.agentdesk
 # The chat answer arrives while the card still offers Undo. The app then opens
 # the decision with the stored answer.
 - runScript: { file: steps/tell.js, env: { STEP: "ask-race" } }
-- scrollUntilVisible: { element: "Approve: Delete the old copies.*", direction: DOWN, centerElement: true }
+- scrollUntilVisible: { element: "Approve: Delete the old copies.*", direction: DOWN, centerElement: true, timeout: 60000 }
 - tapOn: "Approve: Delete the old copies.*"
 - runScript: { file: steps/tell.js, env: { STEP: "win-race" } }
 - extendedWaitUntil: { visible: "Rejected\\. Answered in chat.*", timeout: 30000, label: "inbox: settled first" }

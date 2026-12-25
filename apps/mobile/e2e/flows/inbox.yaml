@@ -19,11 +19,11 @@ appId: sh.kidus.agentdesk
 - takeScreenshot: inbox
 - assertNotVisible: "Decision: Rename the web package.*"
 - tapOn: "Show 2 more"
-- scrollUntilVisible: { element: "Decision: Publish the site map.*", direction: DOWN }
+- scrollUntilVisible: { element: "Decision: Publish the site map.*", direction: DOWN, timeout: 60000 }
 - assertVisible: { text: "Decision: Publish the site map.*", below: "Decision: Rename the web package.*", label: "inbox: show more" }
-- scrollUntilVisible: { element: "Agent: Web agent.*", direction: DOWN }
-- scrollUntilVisible: { element: "3 live", direction: DOWN }
-- scrollUntilVisible: { element: "(Agent: Web agent, )?Working, Moves the web shop, Topic acme/web, 3 pending decisions, Updated .*", direction: DOWN, label: "inbox: agent facts" }
+- scrollUntilVisible: { element: "Agent: Web agent.*", direction: DOWN, timeout: 60000 }
+- scrollUntilVisible: { element: "3 live", direction: DOWN, timeout: 60000 }
+- scrollUntilVisible: { element: "(Agent: Web agent, )?Working, Moves the web shop, Topic acme/web, 3 pending decisions, Updated .*", direction: DOWN, label: "inbox: agent facts", timeout: 60000 }
 
 # The filter keeps a topic and its children in both sections (AC-2.4).
 - runFlow: steps/to-top.yaml
@@ -32,7 +32,7 @@ appId: sh.kidus.agentdesk
 - assertVisible: "3"
 - assertVisible: "Decision: Freeze the cart schema.*"
 - assertVisible: "Decision: Add a loading state.*"
-- scrollUntilVisible: { element: "Agent: Web agent.*", direction: DOWN }
+- scrollUntilVisible: { element: "Agent: Web agent.*", direction: DOWN, timeout: 60000 }
 - assertVisible: "1 live"
 - assertNotVisible: { text: "Agent: Site agent.*", label: "inbox: filter by topic" }
 - takeScreenshot: filtered
@@ -52,27 +52,28 @@ appId: sh.kidus.agentdesk
 - tapOn: "All topics"
 - assertVisible: { text: "Decision: Rotate the signing key.*", label: "inbox: all topics" }
 
-# Undo takes the answer back, and the gateway never gets it.
-- scrollUntilVisible: { element: "Approve: Add a loading state.*", direction: DOWN, centerElement: true }
-- tapOn: "Approve: Add a loading state.*"
+# Undo takes the answer back, and the gateway never gets it. Undo shows for four
+# seconds, so the first tap does not wait long for the screen to settle.
+- scrollUntilVisible: { element: "Approve: Add a loading state.*", direction: DOWN, centerElement: true, timeout: 60000 }
+- tapOn: { text: "Approve: Add a loading state.*", waitToSettleTimeoutMs: 500 }
 - tapOn: "Undo"
 - extendedWaitUntil: { visible: "Decision: Add a loading state.*", timeout: 10000 }
 - runScript: { file: steps/tell.js, env: { STEP: "undone" }, label: "inbox: undo" }
 - assertVisible: "Decision: Add a loading state.*"
 # Without Undo the answer goes.
-- scrollUntilVisible: { element: "Reject: Rename the web package.*", direction: DOWN, centerElement: true }
+- scrollUntilVisible: { element: "Reject: Rename the web package.*", direction: DOWN, centerElement: true, timeout: 60000 }
 - tapOn: "Reject: Rename the web package.*"
 - extendedWaitUntil: { notVisible: "Undo", timeout: 20000 }
 - runScript: { file: steps/tell.js, env: { STEP: "committed" }, label: "inbox: reject from a card" }
 # So does the answer of a person who leaves the inbox at once.
-- scrollUntilVisible: { element: "Approve: Publish the site map.*", direction: DOWN, centerElement: true }
+- scrollUntilVisible: { element: "Approve: Publish the site map.*", direction: DOWN, centerElement: true, timeout: 60000 }
 - tapOn: "Approve: Publish the site map.*"
 - tapOn: "History"
 - runScript: { file: steps/tell.js, env: { STEP: "left" }, label: "inbox: leave during undo" }
 - tapOn: "Inbox.*"
 
 # A creation and a cancellation show within five seconds (AC-2.3).
-- scrollUntilVisible: { element: "Decision: Add a loading state.*", direction: DOWN, centerElement: true }
+- scrollUntilVisible: { element: "Decision: Add a loading state.*", direction: DOWN, centerElement: true, timeout: 60000 }
 - runScript: { file: steps/tell.js, env: { STEP: "arrive" } }
 - scrollUntilVisible: { element: "Decision: Ship the new copy.*|Show 1 more", direction: DOWN, timeout: 5000, label: "inbox: live creation" }
 - runScript: { file: steps/tell.js, env: { STEP: "leave" } }

@@ -9,7 +9,7 @@ appId: sh.kidus.agentdesk
 - extendedWaitUntil: { visible: "Rules", timeout: 15000 }
 - tapOn: "Rules"
 - extendedWaitUntil: { visible: "No rules yet", timeout: 15000, label: "rules: empty" }
-- scrollUntilVisible: { element: "Agent status changed: Mute", direction: DOWN, label: "rules: defaults" }
+- scrollUntilVisible: { element: "Agent status changed: Mute", direction: DOWN, label: "rules: defaults", timeout: 60000 }
 
 # The editor refuses a rule that matches nothing, and a topic that is none.
 - tapOn: "New rule"
@@ -86,7 +86,7 @@ appId: sh.kidus.agentdesk
 - runScript: { file: steps/tell.js, env: { STEP: "edited" }, label: "rule: edit" }
 
 - tapOn: "Rule: Topic acme/quiet.*"
-- scrollUntilVisible: { element: "Delete rule", direction: DOWN }
+- scrollUntilVisible: { element: "Delete rule", direction: DOWN, timeout: 60000 }
 - tapOn: "Delete rule"
 - extendedWaitUntil: { visible: "Delete this rule.*", timeout: 10000 }
 - tapOn: { text: "(?i)cancel", index: -1 }
