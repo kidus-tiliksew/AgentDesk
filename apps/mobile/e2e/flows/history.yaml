@@ -100,7 +100,8 @@ appId: sh.kidus.agentdesk
 
 # A row opens its decision on this tab.
 - tapOn: "Decision: Keep the lease.*"
-- extendedWaitUntil: { visible: "Expired\\. Expired without an answer.*", timeout: 15000, label: "history: open a decision" }
+- extendedWaitUntil: { visible: "Expired\\. Expired without an answer.*", timeout: 15000 }
+- assertVisible: { text: "Keep the lease\\?(, .*)?", label: "history: open a decision" }
 - runFlow: steps/go-back.yaml
 - extendedWaitUntil: { visible: "Decision: Empty the cache.*", timeout: 15000, label: "history: back" }
 

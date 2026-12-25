@@ -51,6 +51,7 @@ export type AgentHalf = {
 };
 
 type Context = Omit<Attempt, "appDone">;
+type Status = Pick<Session, "topic" | "state" | "line"> & { display_name?: string; link?: string };
 type Flow = (attempt: Context) => Promise<AgentHalf>;
 
 // An answer or a connection that does not match. It is a finding, not a flake,
@@ -247,8 +248,12 @@ async function pairedAgent(context: Context) {
   };
 }
 
-async function setStatus(tool: Tool, status: object): Promise<Session> {
-  return (await tool("status", status)) as Session;
+// Reports a status and returns the agent's session, which must hold it.
+async function setStatus(tool: Tool, status: Status): Promise<Session> {
+  const session = (await tool("status", status)) as Session;
+  const { topic, state, line, display_name = session.display_name } = status;
+  expectFields("The status", session, { topic, state, line, display_name });
+  return session;
 }
 
 // Asks a decision and returns its id. Approve or reject, unless `more` says else.
@@ -257,13 +262,20 @@ async function ask(tool: Tool, topic: string, title: string, more: object = {}):
   return ((await tool("ask", input)) as { decision_id: string }).decision_id;
 }
 
-async function read(tool: Tool, id: string): Promise<Decision> {
-  const { decisions } = (await tool("check", { decision_ids: [id] })) as { decisions: Decision[] };
-  const [decision] = decisions;
-  if (decision === undefined) {
-    throw new Mismatch(`The gateway returned no decision for ${id}`);
+// The decision with this id, among those the gateway returned for it. Another
+// decision can hold the same state and answer, so only the id tells them apart.
+function withId(id: string, decisions: Decision[]): Decision {
+  const decision = decisions.find((one) => one.id === id);
+  if (decision === undefined || decisions.length !== 1) {
+    const others = decisions.map((one) => `${one.id} ("${one.title}")`).join(", ");
+    throw new Mismatch(`The gateway returned ${others || "no decision"} for ${id}`);
   }
   return decision;
+}
+
+export async function read(tool: Tool, id: string): Promise<Decision> {
+  const { decisions } = (await tool("check", { decision_ids: [id] })) as { decisions: Decision[] };
+  return withId(id, decisions);
 }
 
 // Compares some fields of what the gateway returned with what they must be.
@@ -287,16 +299,13 @@ export function expectFields<T extends object>(
 }
 
 // Waits for the decision to settle, and then compares it.
-async function expectSettled(
+export async function expectSettled(
   tool: Tool,
   id: string,
   expected: Partial<Decision>,
   signal: AbortSignal,
 ): Promise<void> {
-  const [decision] = await readAnswers(tool, [id], TIMEOUTS.answer, signal);
-  if (decision === undefined) {
-    throw new Mismatch(`The gateway returned no decision for ${id}`);
-  }
+  const decision = withId(id, await readAnswers(tool, [id], TIMEOUTS.answer, signal));
   expectFields(`"${decision.title}"`, decision, expected);
 }
 
@@ -345,13 +354,7 @@ export const FLOWS: Record<FlowName, Flow> = {
       work: async (attempt) => {
         const tool = await connect(attempt);
         const line = `Connected from ${attempt.machine}`;
-        const session = (await tool("status", { topic: TOPIC, state: "working", line })) as {
-          line?: string;
-          harness?: string;
-        };
-        if (session.line !== line) {
-          throw new Mismatch(`status returned the line ${JSON.stringify(session.line)}`);
-        }
+        await setStatus(tool, { topic: TOPIC, state: "working", line });
         await attempt.appDone;
       },
     };
@@ -472,6 +475,10 @@ export const FLOWS: Record<FlowName, Flow> = {
         },
         leave: async () => {
           await web.tool("cancel", { decision_id: ids.late });
+          expectFields("The cancelled decision", await read(web.tool, ids.late ?? ""), {
+            state: "cancelled",
+            answer: null,
+          });
         },
         clear: async () => {
           for (const id of [ids.oldest, ids.urgent, ids.deadline]) {
@@ -587,8 +594,15 @@ export const FLOWS: Record<FlowName, Flow> = {
             chat_message: "No, keep them",
           });
         },
-        // Nothing the person sent late changed a stored answer.
+        // The follow-up holds the person's answer, and nothing that the person
+        // sent late changed a stored one.
         recorded: async () => {
+          expectFields("The follow-up's answer", await read(tool, ids.child ?? ""), {
+            state: "answered",
+            answer: { kind: "approve" },
+            answered_via: "app",
+          });
+          expectFields("The parent", await read(tool, ids.parent ?? ""), { state: "pending" });
           const chat = {
             state: "answered",
             answered_via: "chat",
@@ -716,7 +730,13 @@ export const FLOWS: Record<FlowName, Flow> = {
             deadline: deadlineIn(4),
             default: { kind: "approve" },
           });
-          await readAnswers(tool, [ids.expired, ids.defaulted], TIMEOUTS.answer, signal);
+          await expectSettled(tool, ids.expired, { state: "expired", answer: null }, signal);
+          await expectSettled(
+            tool,
+            ids.defaulted,
+            { state: "expired", answer: { kind: "approve" }, applied_by_default: true },
+            signal,
+          );
           ids.cancelled = await ask(tool, "acme/cache", "Empty the cache?");
           const child = await ask(tool, "acme/cache", "Empty it every night?", {
             parent_id: ids.cancelled,
@@ -733,7 +753,12 @@ export const FLOWS: Record<FlowName, Flow> = {
           await expectSettled(
             tool,
             ids.answered ?? "",
-            { answer: { kind: "text", text: "teal" }, note: "like the zebra page" },
+            {
+              state: "answered",
+              answer: { kind: "text", text: "teal" },
+              answered_via: "app",
+              note: "like the zebra page",
+            },
             signal,
           );
         },
@@ -864,7 +889,8 @@ export const FLOWS: Record<FlowName, Flow> = {
 
   keys: async ({ agent, backend, email, hide, machine, phone, showsSecret, signal }) => {
     const secrets: Record<string, string> = {};
-    const tools: Record<string, Tool> = {};
+    // Every connection of a machine, one for each harness.
+    const machines: Record<string, { harness: string; tool: Tool }[]> = {};
     let decision = "";
     const enroll = (label: string, name: string, harnesses: string[]) =>
       agent.enroll(secrets[label] ?? "", `${machine}-${name}`, harnesses, signal);
@@ -875,19 +901,49 @@ export const FLOWS: Record<FlowName, Flow> = {
       status: string,
     ) => {
       const outcome = await enroll(label, name, harnesses);
-      expectFields(`An enrollment with ${label}`, { status: outcome.status }, { status });
-      return outcome.connections ?? [];
+      const connections = outcome.connections ?? [];
+      expectFields(
+        `An enrollment with ${label}`,
+        { status: outcome.status, harnesses: connections.map(({ harness }) => harness).sort() },
+        { status, harnesses: status === "enrolled" ? [...harnesses].sort() : [] },
+      );
+      return connections;
     };
-    const use = (name: string) =>
-      tools[name]?.("status", { topic: TOPIC, state: "working", line: `Runs in ${name}` }) ??
-      Promise.reject(new Mismatch(`${name} never connected`));
-    const connect = async (name: string, connections: Connection[]) => {
-      for (const connection of connections) {
-        const tool = await agent.connect(connection, signal);
-        tools[name] = tool;
-        await use(name);
+    const connected = (name: string) => {
+      const connections = machines[name] ?? [];
+      if (connections.length === 0) {
+        throw new Mismatch(`${name} never connected`);
+      }
+      return connections;
+    };
+    // Each agent has a name of its own, for the inbox to show.
+    const report = (name: string, { harness, tool }: { harness: string; tool: Tool }) =>
+      setStatus(tool, {
+        display_name: `${harness} in ${name}`,
+        topic: TOPIC,
+        state: "working",
+        line: `Runs in ${name}`,
+      });
+    const expectWorking = async (name: string) => {
+      for (const connection of connected(name)) {
+        await report(name, connection);
       }
     };
+    const expectEnded = async (name: string) => {
+      for (const connection of connected(name)) {
+        const what = `The ended connection of ${connection.harness} in ${name}`;
+        await expectRefused(what, report(name, connection), 401);
+      }
+    };
+    const connect = async (name: string, connections: Connection[]) => {
+      machines[name] = [];
+      for (const connection of connections) {
+        const tool = await agent.connect(connection, signal);
+        machines[name].push({ harness: connection.harness, tool });
+      }
+      await expectWorking(name);
+    };
+    const toolOf = (name: string) => (connected(name)[0] as { tool: Tool }).tool;
     // The secret as the screen or the clipboard holds it. The screen's text can
     // carry the element's name, and Android gives nobody the clipboard.
     const keep =
@@ -934,19 +990,21 @@ export const FLOWS: Record<FlowName, Flow> = {
             "sandbox",
             await expectEnrollment("Sandboxes", "sandbox", ["cursor"], "enrolled"),
           );
-          decision = await ask(tools.sandbox as Tool, TOPIC, "Keep the sandbox?");
+          decision = await ask(toolOf("sandbox"), TOPIC, "Keep the sandbox?");
         },
         // req-install-keys AC-3.2: the key is refused and its machine stays.
         "boxes-revoked": async () => {
           await expectEnrollment("CI boxes", "third", ["claude-code"], "revoked");
-          await use("box");
+          await expectWorking("box");
         },
-        // AC-4.1 and AC-4.2: the quiet machine's connection ends by itself.
+        // AC-4.1 and AC-4.2: the quiet machine's connection ends by itself. The
+        // flow file sees its agent in the inbox before this, and not after.
         idle: async () => {
           await backend.call("idleKey", { email, label: "Sandboxes" });
           await backend.call("identity/ephemeral:sweep");
-          await expectRefused("The idle connection", use("sandbox"), 401);
-          expectFields("The quiet machine's decision", await read(tools.box as Tool, decision), {
+          await expectEnded("sandbox");
+          await expectWorking("box");
+          expectFields("The quiet machine's decision", await read(toolOf("box"), decision), {
             state: "cancelled",
             answer: null,
           });
@@ -961,8 +1019,8 @@ export const FLOWS: Record<FlowName, Flow> = {
         },
         "sandboxes-revoked": async () => {
           await expectEnrollment("Sandboxes", "last", ["cursor"], "revoked");
-          await expectRefused("The disconnected connection", use("sandbox"), 401);
-          await use("box");
+          await expectEnded("sandbox");
+          await expectWorking("box");
         },
       },
     };

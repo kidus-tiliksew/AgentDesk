@@ -34,7 +34,8 @@ appId: sh.kidus.agentdesk
 # Its decisions open and answer from here.
 - scrollUntilVisible: { element: "Decision: Ship the beta.*", direction: DOWN }
 - tapOn: "Decision: Ship the beta.*"
-- extendedWaitUntil: { visible: "Add note", timeout: 15000, label: "agent: open a decision" }
+- extendedWaitUntil: { visible: "Add note", timeout: 15000 }
+- assertVisible: { text: "Ship the beta\\?(, .*)?", label: "agent: open a decision" }
 - runFlow: steps/go-back.yaml
 - extendedWaitUntil: { visible: "Timeline|Waiting on you", timeout: 15000 }
 - scrollUntilVisible: { element: "Approve: Tag the commit.*", direction: DOWN, centerElement: true }
@@ -57,7 +58,8 @@ appId: sh.kidus.agentdesk
 - takeScreenshot: digest
 - scrollUntilVisible: { element: "Decision: Ship the beta\\?, Pending.*", direction: DOWN }
 - tapOn: "Decision: Ship the beta\\?, Pending.*"
-- extendedWaitUntil: { visible: "Add note", timeout: 15000, label: "digest: open a decision" }
+- extendedWaitUntil: { visible: "Add note", timeout: 15000 }
+- assertVisible: { text: "Ship the beta\\?(, .*)?", label: "digest: open a decision" }
 - runFlow: steps/go-back.yaml
 - extendedWaitUntil: { visible: "While you were away", timeout: 15000 }
 - scrollUntilVisible: { element: "Approve: Announce the beta.*", direction: DOWN, centerElement: true }
@@ -66,7 +68,8 @@ appId: sh.kidus.agentdesk
 - runScript: { file: steps/tell.js, env: { STEP: "announced" }, label: "digest: answer from a card" }
 - scrollUntilVisible: { element: "Event: Decision expired, Keep the old guide.*", direction: DOWN }
 - tapOn: "Event: Decision expired, Keep the old guide.*"
-- extendedWaitUntil: { visible: "Expired\\. Expired without an answer.*", timeout: 15000, label: "digest: open an event's decision" }
+- extendedWaitUntil: { visible: "Expired\\. Expired without an answer.*", timeout: 15000 }
+- assertVisible: { text: "Keep the old guide\\?(, .*)?", label: "digest: open an event's decision" }
 - runFlow: steps/go-back.yaml
 - scrollUntilVisible: { element: "Event: Agent done, Docs agent", direction: DOWN }
 - tapOn: "Event: Agent done, Docs agent"
@@ -81,7 +84,8 @@ appId: sh.kidus.agentdesk
 - scrollUntilVisible: { element: "Decision: Ship the beta\\?, Answered in chat.*", direction: DOWN, label: "digest: live outcome" }
 - assertVisible: "Every decision in this digest has settled."
 - tapOn: "Decision: Ship the beta\\?, Answered in chat.*"
-- extendedWaitUntil: { visible: "Approved\\. Answered in chat.*", timeout: 15000, label: "digest: open a settled decision" }
+- extendedWaitUntil: { visible: "Approved\\. Answered in chat.*", timeout: 15000 }
+- assertVisible: { text: "Ship the beta\\?(, .*)?", label: "digest: open a settled decision" }
 - runFlow: steps/go-back.yaml
 - runScript: { file: steps/tell.js, env: { STEP: "forget" } }
 - scrollUntilVisible: { element: "Ended agent", direction: DOWN, label: "digest: agent is gone" }

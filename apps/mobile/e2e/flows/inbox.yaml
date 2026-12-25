@@ -81,11 +81,12 @@ appId: sh.kidus.agentdesk
 # The rows open their screens.
 - runFlow: steps/to-end.yaml
 - tapOn: "Agent: Site agent.*"
-- extendedWaitUntil: { visible: "Timeline", timeout: 15000, label: "inbox: open an agent" }
+- extendedWaitUntil: { visible: "Site agent . acme/website", timeout: 15000, label: "inbox: open an agent" }
 - runFlow: steps/go-back.yaml
 - runFlow: steps/to-top.yaml
 - tapOn: "Decision: Rotate the signing key.*"
-- extendedWaitUntil: { visible: "Add note", timeout: 15000, label: "inbox: open a decision" }
+- extendedWaitUntil: { visible: "Add note", timeout: 15000 }
+- assertVisible: { text: "Rotate the signing key\\?(, .*)?", label: "inbox: open a decision" }
 - runFlow: steps/go-back.yaml
 - extendedWaitUntil: { visible: "Reject: Rotate the signing key.*", timeout: 15000 }
 - runScript: { file: steps/tell.js, env: { STEP: "clear" } }

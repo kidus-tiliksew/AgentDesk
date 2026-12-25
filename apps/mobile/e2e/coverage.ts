@@ -128,6 +128,10 @@ export const COVERAGE: Coverage[] = [
   ...covered(INBOX, "outcomes", {
     "Answer from a card after the decision settled elsewhere": "inbox: settled first",
   }),
+  ...covered(INBOX, "keys", {
+    "See an agent go when its machine goes quiet": "inbox: idle agent leaves",
+    "See an agent go when its key disconnects it": "inbox: disconnected agent leaves",
+  }),
   ...impossible(INBOX, { "Try again when the inbox could not load": NEVER_FAILS }),
 
   ...covered(DECISION, "answers", {

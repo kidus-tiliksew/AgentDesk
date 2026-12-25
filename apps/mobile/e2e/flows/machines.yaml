@@ -50,6 +50,7 @@ appId: sh.kidus.agentdesk
 
 - runFlow: { file: steps/open-machine.yaml, env: { CODE: "${SEVERAL}" } }
 - extendedWaitUntil: { visible: "wants to connect", timeout: 20000, label: "add machine: enter another code" }
+- assertVisible: "${MACHINE}-several"
 - assertVisible: "Claude Code"
 - assertVisible: "Codex"
 - assertVisible: "Cursor"
@@ -117,4 +118,5 @@ appId: sh.kidus.agentdesk
 - extendedWaitUntil: { visible: "Claude Code on ${MACHINE}-several.*", timeout: 15000 }
 - tapOn: "Add machine"
 - runFlow: { file: steps/open-machine.yaml, env: { CODE: "${LOCKED}" } }
-- extendedWaitUntil: { visible: "wants to connect", timeout: 20000, label: "add machine: lock ends" }
+- extendedWaitUntil: { visible: "wants to connect", timeout: 20000 }
+- assertVisible: { text: "${MACHINE}-locked", label: "add machine: lock ends" }

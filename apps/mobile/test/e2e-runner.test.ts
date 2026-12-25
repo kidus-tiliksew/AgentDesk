@@ -20,9 +20,11 @@ import {
   compareAnswers,
   expectFields,
   expectRefused,
+  expectSettled,
   FLOWS,
   Mismatch,
   QUESTIONS,
+  read,
 } from "../e2e/flows";
 import { androidPhone, androidTools } from "../e2e/lib/android";
 import { checkLocalDeployment, startForwarder } from "../e2e/lib/backend";
@@ -768,6 +770,38 @@ describe("the checks through the gateway", () => {
     expect(() => expectFields("It", read, { answer: { kind: "option", option_id: "b" } })).toThrow(
       /It: expected answer .*"b".*read .*"a"/,
     );
+  });
+
+  // Another decision can hold the very fields that a check expects.
+  test("another decision with the same fields is a finding", async () => {
+    const pending = { state: "pending", answer: null };
+    const approved = {
+      state: "answered",
+      answer: { kind: "approve" },
+      answered_via: "app",
+    } as const;
+    const returns = (...decisions: Decision[]) => jest.fn(async () => ({ decisions }));
+    const { signal } = new AbortController();
+
+    const right = decision({ id: "asked", ...pending });
+    await expect(read(returns(right), "asked")).resolves.toEqual(right);
+    const wrong = 'The gateway returned other ("Title") for asked';
+    await expect(read(returns(decision({ id: "other", ...pending })), "asked")).rejects.toThrow(
+      new Mismatch(wrong),
+    );
+    await expect(read(returns(right, decision({ id: "other" })), "asked")).rejects.toThrow(
+      Mismatch,
+    );
+    await expect(read(returns(), "asked")).rejects.toThrow("returned no decision for asked");
+
+    const settled = decision({ id: "asked", ...approved });
+    await expectSettled(returns(settled), "asked", approved, signal);
+    // It is reported at once, without the wait for an answer.
+    const other = returns(decision({ id: "other", ...approved }));
+    await expect(expectSettled(other, "asked", approved, signal)).rejects.toThrow(
+      new Mismatch(wrong),
+    );
+    expect(other).toHaveBeenCalledTimes(1);
   });
 
   test("only the expected refusal counts as one", async () => {

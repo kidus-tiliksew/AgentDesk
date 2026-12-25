@@ -24,7 +24,7 @@ appId: sh.kidus.agentdesk
 - tapOn: "Follow-up: Move the data tonight.*"
 - extendedWaitUntil: { visible: "Follow-up to Which database.*", timeout: 15000, label: "decision: open a follow-up" }
 - tapOn: "Agent: Database agent"
-- extendedWaitUntil: { visible: "Timeline", timeout: 15000, label: "decision: open the agent" }
+- extendedWaitUntil: { visible: "Database agent . acme/database", timeout: 15000, label: "decision: open the agent" }
 # Back through every screen that opened.
 - repeat:
     times: 4

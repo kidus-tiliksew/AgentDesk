@@ -50,6 +50,8 @@ export type Decision = {
 export type Session = {
   id: string;
   display_name: string;
+  topic: string;
+  state: string | null;
   line: string | null;
   pending_decision_count: number;
 };
@@ -267,7 +269,8 @@ function deadline(signal?: AbortSignal): AbortSignal {
   return signal === undefined ? limit : AbortSignal.any([signal, limit]);
 }
 
-// Reads decisions with `check` until every one is settled.
+// Reads decisions with `check` until every one of these ids is settled. A
+// decision that nobody asked for ends the wait, for the caller to report.
 export async function readAnswers(
   tool: Tool,
   ids: string[],
@@ -283,9 +286,10 @@ export async function readAnswers(
         ({ decisions: latest } = (await tool("check", { decision_ids: ids })) as {
           decisions: Decision[];
         });
-        return latest.length === ids.length && latest.every(({ state }) => state !== "pending")
-          ? latest
-          : null;
+        const settled = (id: string) =>
+          latest.some((decision) => decision.id === id && decision.state !== "pending");
+        const other = latest.some(({ id }) => !ids.includes(id));
+        return other || ids.every(settled) ? latest : null;
       },
       { signal },
     );

@@ -145,12 +145,25 @@ appId: sh.kidus.agentdesk
 - extendedWaitUntil: { notVisible: "Install key CI boxes.*", timeout: 15000 }
 - runScript: { file: steps/tell.js, env: { STEP: "boxes-revoked" }, label: "install keys: revoke only the key" }
 
-# The quiet machine's connection ends by itself (AC-4.1 to AC-4.3).
+# The quiet machine's connection ends by itself (AC-4.1 to AC-4.3). Its agent is
+# one of three in the inbox before that.
+- tapOn: "Inbox.*"
+- extendedWaitUntil: { visible: "Decision: Keep the sandbox.*", timeout: 15000 }
+- scrollUntilVisible: { element: "3 live", direction: DOWN }
+- scrollUntilVisible: { element: "Agent: cursor in sandbox.*", direction: DOWN }
+- tapOn: "Settings"
+- extendedWaitUntil: { visible: "Install key Sandboxes.*", timeout: 15000 }
 - runScript: { file: steps/tell.js, env: { STEP: "idle" } }
 - extendedWaitUntil: { visible: "(Install key Sandboxes, )?Cursor.*0 of 10 machines connected.*", timeout: 15000 }
 - runFlow: steps/go-back.yaml
 - extendedWaitUntil: { visible: "Claude Code on ${MACHINE}-box.*", timeout: 15000 }
 - assertNotVisible: { text: "Cursor on ${MACHINE}-sandbox.*", label: "connections: idle connection leaves" }
+- tapOn: "Inbox.*"
+- extendedWaitUntil: { visible: "2 live", timeout: 15000 }
+- assertVisible: "Agent: claude-code in box.*"
+- assertVisible: "Agent: codex in box.*"
+- assertNotVisible: { text: "Agent: cursor in sandbox.*", label: "inbox: idle agent leaves" }
+- takeScreenshot: idle-agent-left
 - tapOn: "History"
 - extendedWaitUntil: { visible: "Decision: Keep the sandbox.*", timeout: 15000 }
 - tapOn: "Decision: Keep the sandbox.*"
@@ -164,6 +177,11 @@ appId: sh.kidus.agentdesk
 - extendedWaitUntil: { visible: "Install key Sandboxes.*", timeout: 15000 }
 - runScript: { file: steps/tell.js, env: { STEP: "enroll-again" } }
 - extendedWaitUntil: { visible: "(Install key Sandboxes, )?Expired\\. Cursor.*", timeout: 15000, label: "install keys: expired key" }
+- tapOn: "Inbox.*"
+- extendedWaitUntil: { visible: "3 live", timeout: 15000 }
+- assertVisible: "Agent: cursor in sandbox.*"
+- tapOn: "Settings"
+- extendedWaitUntil: { visible: "Revoke Sandboxes", timeout: 15000 }
 - tapOn: "Revoke Sandboxes"
 - extendedWaitUntil: { visible: "Also disconnect 1 machine connected with this key", timeout: 10000 }
 - tapOn: { text: "Also disconnect 1 machine connected with this key", rightOf: "Also disconnect 1 machine connected with this key" }
@@ -172,3 +190,8 @@ appId: sh.kidus.agentdesk
 - tapOn: { text: "(?i)revoke", index: -1 }
 - extendedWaitUntil: { visible: "Create one below for your cloud sandboxes.", timeout: 15000 }
 - runScript: { file: steps/tell.js, env: { STEP: "sandboxes-revoked" }, label: "install keys: revoke with connections" }
+- tapOn: "Inbox.*"
+- extendedWaitUntil: { visible: "2 live", timeout: 15000 }
+- assertVisible: "Agent: claude-code in box.*"
+- assertVisible: "Agent: codex in box.*"
+- assertNotVisible: { text: "Agent: cursor in sandbox.*", label: "inbox: disconnected agent leaves" }
