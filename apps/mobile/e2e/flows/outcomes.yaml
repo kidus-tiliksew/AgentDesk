@@ -1,0 +1,108 @@
+# How a decision links to others, and every way it settles while a person looks
+# at it (req-mobile-app REQ-3; req-decision-requests REQ-4 to REQ-6, REQ-8).
+appId: sh.kidus.agentdesk
+---
+- runFlow: steps/sign-up.yaml
+- runFlow: steps/pair-machine.yaml
+- tapOn: "Inbox.*"
+- extendedWaitUntil: { visible: "All caught up", timeout: 15000 }
+- runScript: { file: steps/tell.js, env: { STEP: "chain" } }
+
+# From the follow-up to its parent, and from the parent to its follow-up.
+- extendedWaitUntil: { visible: "Decision: Move the data tonight.*", timeout: 15000 }
+- tapOn: "Decision: Move the data tonight.*"
+- extendedWaitUntil: { visible: "Follow-up to Which database.*", timeout: 15000 }
+- assertVisible: { text: "Urgent", label: "decision: urgent" }
+- assertVisible: "No deadline"
+- assertVisible: "No default"
+- assertVisible: "No recommendation"
+- assertVisible: "acme/database"
+- assertVisible: { text: "It takes ten minutes.", label: "decision: details" }
+- takeScreenshot: follow-up
+- tapOn: "Follow-up to Which database.*"
+- extendedWaitUntil: { visible: "Follow-up: Move the data tonight\\?, Pending", timeout: 15000, label: "decision: open the parent" }
+- tapOn: "Follow-up: Move the data tonight.*"
+- extendedWaitUntil: { visible: "Follow-up to Which database.*", timeout: 15000, label: "decision: open a follow-up" }
+- tapOn: "Agent: Database agent"
+- extendedWaitUntil: { visible: "Database agent . acme/database", timeout: 15000, label: "decision: open the agent" }
+# Back through every screen that opened.
+- repeat:
+    times: 4
+    commands:
+      - runFlow: steps/go-back.yaml
+- extendedWaitUntil: { visible: "Needs you", timeout: 15000, label: "decision: back through the chain" }
+- tapOn: "Decision: Move the data tonight.*"
+- extendedWaitUntil: { visible: "Add note", timeout: 15000 }
+- tapOn: "Approve"
+- extendedWaitUntil: { visible: "Approved\\. By you in the app.*", timeout: 20000, label: "decision: approve" }
+- runFlow: steps/back-to-inbox.yaml
+
+# The deadline passes while the decision is open (REQ-5).
+- runScript: { file: steps/tell.js, env: { STEP: "ask-deadline" } }
+- extendedWaitUntil: { visible: "Decision: Take the site down.*", timeout: 10000 }
+- scrollUntilVisible: { element: "Decision: Take the site down.*", direction: DOWN, timeout: 60000 }
+- tapOn: "Decision: Take the site down.*"
+- extendedWaitUntil: { visible: "Default: Reject", timeout: 15000 }
+- assertVisible: { text: "Deadline .*left", label: "decision: countdown" }
+- takeScreenshot: countdown
+- extendedWaitUntil: { visible: "Default applied\\. Reject\\. Applied at the deadline.*", timeout: 120000, label: "decision: default applied" }
+- assertNotVisible: "Approve"
+- takeScreenshot: default-applied
+- runScript: { file: steps/tell.js, env: { STEP: "expired" } }
+- runFlow: steps/back-to-inbox.yaml
+- assertNotVisible: "Decision: Take the site down.*"
+
+# The agent cancels.
+- runScript: { file: steps/tell.js, env: { STEP: "ask-cancel" } }
+- scrollUntilVisible: { element: "Decision: Add an index.*", direction: DOWN, timeout: 60000 }
+- tapOn: "Decision: Add an index.*"
+- extendedWaitUntil: { visible: "Add note", timeout: 15000 }
+- runScript: { file: steps/tell.js, env: { STEP: "cancel" } }
+- extendedWaitUntil: { visible: "Cancelled\\. No answer was recorded.*", timeout: 5000, label: "decision: cancelled while open" }
+- assertNotVisible: "Approve"
+- runFlow: steps/back-to-inbox.yaml
+- assertNotVisible: "Decision: Add an index.*"
+
+# The person answers in the agent's chat instead (REQ-8).
+- runScript: { file: steps/tell.js, env: { STEP: "ask-chat" } }
+- scrollUntilVisible: { element: "Decision: Where to keep backups.*", direction: DOWN, timeout: 60000 }
+- tapOn: "Decision: Where to keep backups.*"
+- extendedWaitUntil: { visible: "Choose an option.", timeout: 15000 }
+- tapOn: "The local disk.*"
+- runScript: { file: steps/tell.js, env: { STEP: "answer-in-chat" } }
+- extendedWaitUntil: { visible: "Answered\\. The S3 bucket\\. Answered in chat.*", timeout: 5000 }
+- assertVisible: { text: "Your message in chat: Use \\*S3\\*, please", label: "decision: answered in chat while open" }
+- assertNotVisible: "Send answer"
+- takeScreenshot: answered-in-chat
+- runFlow: steps/back-to-inbox.yaml
+- assertNotVisible: "Decision: Where to keep backups.*"
+
+# The person answers offline, and the chat answer is first (AC-3.2).
+- runScript: { file: steps/tell.js, env: { STEP: "ask-conflict" } }
+- scrollUntilVisible: { element: "Decision: Name of the backup.*", direction: DOWN, timeout: 60000 }
+- tapOn: "Decision: Name of the backup.*"
+- extendedWaitUntil: { visible: "Answer text.*|Your answer", timeout: 15000 }
+- tapOn: "Answer text.*|Your answer"
+- inputText: "weekly"
+- runScript: { file: steps/tell.js, env: { STEP: "answer-first" } }
+- tapOn: "Send answer"
+- extendedWaitUntil: { visible: "Sending", timeout: 10000, label: "decision: sending" }
+- runScript: { file: steps/tell.js, env: { STEP: "reconnect" } }
+- extendedWaitUntil: { visible: "This decision was settled before your answer arrived.*", timeout: 60000, label: "decision: settled first" }
+- assertVisible: "Answered\\. nightly\\. Answered in chat.*"
+- takeScreenshot: settled-first
+- runFlow: steps/back-to-inbox.yaml
+
+# The chat answer arrives while the card still offers Undo. The app then opens
+# the decision with the stored answer.
+- runScript: { file: steps/tell.js, env: { STEP: "ask-race" } }
+- scrollUntilVisible: { element: "Approve: Delete the old copies.*", direction: DOWN, centerElement: true, timeout: 60000 }
+- tapOn: "Approve: Delete the old copies.*"
+- runScript: { file: steps/tell.js, env: { STEP: "win-race" } }
+- extendedWaitUntil: { visible: "Rejected\\. Answered in chat.*", timeout: 30000, label: "inbox: settled first" }
+- runFlow: steps/back-to-inbox.yaml
+- runScript: { file: steps/tell.js, env: { STEP: "recorded" }, label: "decision: no stored answer changed" }
+
+# A link to a decision that does not exist.
+- runFlow: { file: steps/open-link.yaml, env: { LINK: "agentdesk://decision/unknown" } }
+- extendedWaitUntil: { visible: "Decision not found", timeout: 15000, label: "decision: not found" }

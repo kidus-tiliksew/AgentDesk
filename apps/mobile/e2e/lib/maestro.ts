@@ -1,5 +1,5 @@
 import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { TIMEOUTS } from "./config.ts";
 import { type Env, type RunOptions, run } from "./exec.ts";
 
@@ -18,11 +18,26 @@ export function maestroEnv(env: Env): Env {
   };
 }
 
+// What Maestro prints when its driver on the phone has died or the phone does not
+// answer (maestro.DeviceUnreachableException, ios.IOSDeviceErrors$Unreachable,
+// and the timeouts of a driver's start). A check that fails prints none of it.
+export const LOST_PHONE =
+  /DeviceUnreachableException|Errors?\$Unreachable|[Dd]evice (became )?unreachable (while|during)|Transport unreachable|DriverTimeout|driver not ready in time|driver did not start up in time/;
+
 export type MaestroOptions = Pick<RunOptions, "redactor" | "signal"> & {
   env: Env;
   device: string;
   file: string;
   variables: Record<string, string>;
+  // Variables that hold a secret. Maestro reads the ones whose names start with
+  // MAESTRO_ from its environment, so they show in no process list.
+  secrets?: Record<`MAESTRO_${string}`, string>;
+  // Whether the app can be showing a secret now. Maestro's own screenshot of a
+  // failure is then not kept, because nobody can redact a picture.
+  secretShown?: () => boolean;
+  // Whether to put Maestro's driver on the phone again. A Mac needs about two
+  // minutes for it, so a run keeps the driver until a flow fails.
+  newDriver?: boolean;
   // Scratch space and the kept evidence of this one run.
   scratch: string;
   evidence: string;
@@ -54,22 +69,25 @@ export async function runMaestro(options: MaestroOptions): Promise<void> {
       [
         ...["--device", options.device, "test"],
         ...["--debug-output", debug, "--flatten-debug-output"],
+        options.newDriver ? "--reinstall-driver" : "--no-reinstall-driver",
         ...variables,
         options.file,
       ],
       {
         cwd: scratch,
-        env: options.env,
+        env: { ...options.env, ...options.secrets },
         log: join(evidence, "maestro.log"),
         redactor,
         signal: options.signal,
         timeoutMs: TIMEOUTS.flow,
+        lost: { pattern: LOST_PHONE, quietMs: TIMEOUTS.lostPhone },
       },
     );
   } finally {
     for (const file of filesBelow(scratch)) {
       // The flows' own screenshots, and the one Maestro takes of a failure.
-      if (file.endsWith(".png")) {
+      const failure = basename(dirname(file)) === "screenshots";
+      if (file.endsWith(".png") && !(failure && options.secretShown?.())) {
         cpSync(file, join(evidence, evidenceName(basename(file))));
       }
     }

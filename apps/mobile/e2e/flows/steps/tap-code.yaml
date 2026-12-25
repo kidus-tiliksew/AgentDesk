@@ -1,0 +1,16 @@
+# Opens the keyboard for the sign-in code again after the screen refused one or
+# sent a new one. The real field is one point high, at the top edge of its six
+# boxes. On an iPhone that edge falls between two whole points, so a tap on the
+# field lands just above the boxes. This taps the fourth box, as a person does.
+appId: sh.kidus.agentdesk
+---
+- waitForAnimationToEnd: { timeout: 5000 }
+- assertVisible: "Code.*"
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - tapOn: "Code.*"
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - tapOn: { point: "56%,51%" }

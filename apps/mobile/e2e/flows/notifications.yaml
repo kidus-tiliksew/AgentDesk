@@ -1,0 +1,145 @@
+# Every notification setting, saved and read back after a return
+# (req-mobile-app REQ-5).
+appId: sh.kidus.agentdesk
+---
+- runFlow: steps/sign-up.yaml
+- tapOn: "Settings"
+- extendedWaitUntil: { visible: "Notifications", timeout: 15000 }
+- tapOn: { text: "Notifications", index: -1 }
+- extendedWaitUntil: { visible: "Save settings", timeout: 15000, label: "settings: open notifications" }
+- assertVisible: "Push is not set up"
+- tapOn: "Set up push again"
+- extendedWaitUntil: { visible: "Notifications need a physical iPhone or Android phone.", timeout: 15000, label: "notifications: retry push" }
+# The card is shorter while the setup runs, so the rows below it move twice.
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: "Set up push again", timeout: 15000 }
+
+# Maestro ignores case, so the section's heading counts as "Quiet hours" too. The
+# switch reaches higher than the title of its row, so it comes first.
+# Quiet hours start at a window that crosses midnight.
+- tapOn: { text: "Quiet hours", rightOf: "Quiet hours", index: 0 }
+- extendedWaitUntil: { visible: "Quiet hours run overnight: from 22:00 until 07:00 the next day.", timeout: 10000, label: "notifications: overnight" }
+
+# Fields that cannot be saved.
+- runFlow:
+    file: steps/set-time.yaml
+    env: { FIELD: "Quiet hours end", HOUR: "22", DOWN: "3", UP: "0", PERIOD: "yes", SHOWN: "10:00.PM" }
+- runFlow: steps/to-end.yaml
+- tapOn: { text: "Stale threshold in minutes.*|30", point: "85%,50%" }
+- eraseText: 3
+- inputText: "4"
+- runFlow: steps/leave-number.yaml
+- assertVisible: "4"
+- tapOn: "Save settings"
+- extendedWaitUntil: { visible: "Enter a whole number of minutes from 5 to 240.", timeout: 15000, label: "notifications: threshold limits" }
+- takeScreenshot: refused-threshold
+- runFlow: steps/to-top.yaml
+- extendedWaitUntil: { visible: "Quiet hours must start and end at different times.", timeout: 15000, label: "notifications: equal times" }
+- takeScreenshot: refused-quiet-hours
+
+# Every field gets another value.
+- runFlow:
+    file: steps/set-time.yaml
+    env: { FIELD: "Quiet hours start", HOUR: "21", DOWN: "0", UP: "1", PERIOD: "no", SHOWN: "9:00.PM" }
+- extendedWaitUntil: { notVisible: "Quiet hours must start and end at different times.", timeout: 10000 }
+- tapOn: { text: "Urgent decisions still push", rightOf: "Urgent decisions still push" }
+- extendedWaitUntil: { visible: "Urgent decisions go to the digest during quiet hours, like everything else.", timeout: 10000 }
+- runFlow: steps/to-end.yaml
+- runFlow:
+    file: steps/set-time.yaml
+    env: { FIELD: "Digest time", HOUR: "08", DOWN: "0", UP: "1", PERIOD: "no", SHOWN: "8:00.AM" }
+- tapOn: { text: "Stale threshold in minutes.*|4", point: "85%,50%" }
+- eraseText: 3
+- inputText: "45"
+- runFlow: steps/leave-number.yaml
+- assertVisible: "45"
+
+# The time zone sheet: no match, no such zone, a zone by its name, a match without
+# a choice, and a choice. The first zone is this machine's own, so the check of
+# Cancel starts from the zone that the person typed.
+- runFlow: steps/to-end.yaml
+- tapOn: "Time zone, .*"
+- extendedWaitUntil: { visible: "Search time zones.*|Search, for example Berlin", timeout: 10000 }
+- tapOn: "Search time zones.*|Search, for example Berlin"
+- inputText: "nowhere"
+- extendedWaitUntil: { visible: "No matching time zones.", timeout: 10000, label: "time zone: no match" }
+- tapOn: "Cancel"
+- extendedWaitUntil: { visible: "Time zone, .*", timeout: 10000 }
+- tapOn: "Time zone, .*"
+- extendedWaitUntil: { visible: "Search time zones.*|Search, for example Berlin", timeout: 10000 }
+- scrollUntilVisible: { element: "Use time zone", direction: DOWN, timeout: 90000, speed: 90 }
+- tapOn: { text: "Other time zone|Region/City", index: -1 }
+- inputText: "Mars/Base"
+- pressKey: Enter
+- scrollUntilVisible: { element: "Choose a valid time zone.", direction: DOWN, label: "time zone: no such zone", timeout: 60000 }
+- tapOn: { text: "Other time zone|Mars/Base", index: -1 }
+- eraseText: 20
+- inputText: "America/Bogota"
+- pressKey: Enter
+- extendedWaitUntil: { visible: "Time zone, America/Bogota", timeout: 10000, label: "time zone: type a zone" }
+- tapOn: "Time zone, America/Bogota"
+- tapOn: "Search time zones.*|Search, for example Berlin"
+- inputText: "berlin"
+- extendedWaitUntil: { visible: "Time zone: Europe/Berlin.*", timeout: 10000, label: "time zone: search" }
+- tapOn: "Cancel"
+- extendedWaitUntil: { visible: "Time zone, America/Bogota", timeout: 10000, label: "time zone: cancel" }
+- tapOn: "Time zone, America/Bogota"
+- tapOn: "Search time zones.*|Search, for example Berlin"
+- inputText: "berlin"
+- tapOn: "Time zone: Europe/Berlin.*"
+- extendedWaitUntil: { visible: "Time zone, Europe/Berlin", timeout: 10000, label: "time zone: choose a zone" }
+
+# Leaving asks first, and then everything is saved. The search can leave the
+# keyboard open on Android, where the first Back only closes it.
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - hideKeyboard
+- takeScreenshot: edited-settings
+- runFlow: steps/go-back.yaml
+- extendedWaitUntil: { visible: "(?i)keep editing", timeout: 10000 }
+- tapOn: "(?i)keep editing"
+- assertVisible: { text: "Time zone, Europe/Berlin", label: "notifications: keep editing" }
+- tapOn: "Save settings"
+- extendedWaitUntil: { visible: "Settings saved.", timeout: 20000 }
+- takeScreenshot: saved-settings
+- runFlow: steps/go-back.yaml
+- extendedWaitUntil: { visible: "Connections", timeout: 15000 }
+- tapOn: { text: "Notifications", index: -1 }
+- extendedWaitUntil: { visible: "Save settings", timeout: 15000 }
+- assertVisible: "Quiet hours start, 21:00|9:00.PM"
+- assertVisible: "Quiet hours end, 22:00|10:00.PM"
+- assertVisible: "Urgent decisions go to the digest during quiet hours, like everything else."
+- runFlow: steps/to-end.yaml
+- assertVisible: "Digest time, 08:00|8:00.AM"
+- assertVisible: "45"
+- assertVisible: { text: "Time zone, Europe/Berlin", label: "notifications: save" }
+
+# A dropped edit leaves the saved value.
+- tapOn: { text: "Stale threshold in minutes.*|45", point: "85%,50%" }
+- eraseText: 3
+- inputText: "50"
+- runFlow: steps/leave-number.yaml
+- assertVisible: "50"
+- runFlow: steps/go-back.yaml
+- extendedWaitUntil: { visible: "(?i)discard changes", timeout: 10000 }
+- tapOn: { text: "(?i)discard changes", index: -1 }
+- extendedWaitUntil: { visible: "Connections", timeout: 15000 }
+- tapOn: { text: "Notifications", index: -1 }
+- extendedWaitUntil: { visible: "Save settings", timeout: 15000 }
+- runFlow: steps/to-end.yaml
+- assertVisible: { text: "45", label: "notifications: discard" }
+
+# Quiet hours off is saved too.
+- runFlow: steps/to-top.yaml
+- tapOn: { text: "Urgent decisions still push", rightOf: "Urgent decisions still push" }
+- extendedWaitUntil: { visible: "Urgent decisions still push during quiet hours.", timeout: 10000 }
+- tapOn: { text: "Quiet hours", rightOf: "Quiet hours", index: 0 }
+- extendedWaitUntil: { notVisible: "Quiet hours start.*", timeout: 10000 }
+- tapOn: "Save settings"
+- extendedWaitUntil: { visible: "Settings saved.", timeout: 20000 }
+- runFlow: steps/go-back.yaml
+- extendedWaitUntil: { visible: "Connections", timeout: 15000 }
+- tapOn: { text: "Notifications", index: -1 }
+- extendedWaitUntil: { visible: "Urgent decisions still push during quiet hours.", timeout: 15000 }
+- assertNotVisible: { text: "Quiet hours start.*", label: "notifications: save quiet hours off" }

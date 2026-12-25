@@ -1,0 +1,24 @@
+# Closes a number keyboard, which has no return key on an iPhone. There the app
+# adds Done above it in the notification settings. A tap beside a control closes
+# it too, and each heading here is clear of the keyboard.
+appId: sh.kidus.agentdesk
+---
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - hideKeyboard
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - runFlow:
+          when: { visible: "Done" }
+          commands:
+            - tapOn: "Done"
+      - runFlow:
+          when: { visible: "(?i)harnesses" }
+          commands:
+            - tapOn: "(?i)harnesses"
+      - runFlow:
+          when: { visible: "Mark stale after" }
+          commands:
+            - tapOn: "(?i)agents"

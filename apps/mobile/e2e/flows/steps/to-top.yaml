@@ -1,0 +1,11 @@
+# Scrolls to the start of a screen. Maestro calls a control visible although the
+# header, the Save bar, the tab bar, or the keyboard covers it, and a tap then
+# meets what covers it. At the start and at the end of a screen nothing covers the
+# first and the last controls.
+appId: sh.kidus.agentdesk
+---
+- repeat:
+    times: 3
+    commands:
+      - swipe: { start: "50%,40%", end: "50%,80%" }
+- waitForAnimationToEnd: { timeout: 3000 }

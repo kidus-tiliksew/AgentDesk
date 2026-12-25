@@ -10,19 +10,38 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { createServer, request, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { inputTypeSchema } from "../../../packages/contract/src/answers";
-import { Agent, type Decision, STARTS_PER_MINUTE } from "../e2e/agent";
-import { compareAnswers, FLOWS, Mismatch, QUESTIONS } from "../e2e/flows";
+import { Agent, type Decision, Refusal, STARTS_PER_MINUTE } from "../e2e/agent";
+import {
+  compareAnswers,
+  expectFields,
+  expectRefused,
+  expectSettled,
+  FLOWS,
+  Mismatch,
+  QUESTIONS,
+  read,
+} from "../e2e/flows";
 import { androidPhone, androidTools } from "../e2e/lib/android";
-import { checkLocalDeployment } from "../e2e/lib/backend";
+import { checkLocalDeployment, startForwarder } from "../e2e/lib/backend";
+import { type Bridge, openBridge } from "../e2e/lib/bridge";
 import { buildApp, buildEnv, buildKey, checkBundle } from "../e2e/lib/build";
 import { clerkUsers } from "../e2e/lib/clerk";
 import { CLERK_PUBLISHABLE_KEY } from "../e2e/lib/config";
-import { baseEnv, run, start } from "../e2e/lib/exec";
+import { baseEnv, Lost, run, start } from "../e2e/lib/exec";
 import { findDevices, findRuntime, iosPhone } from "../e2e/lib/ios";
-import { clerkIssuer, clerkSecretKey, parseArguments, readOptions } from "../e2e/lib/options";
+import { LOST_PHONE, runMaestro } from "../e2e/lib/maestro";
+import {
+  clerkIssuer,
+  clerkSecretKey,
+  FLOW_NAMES,
+  parseArguments,
+  readOptions,
+} from "../e2e/lib/options";
 import { describeTools, type Machine, preflight } from "../e2e/lib/preflight";
 import { Redactor } from "../e2e/lib/redact";
 import { describe as describeReport, passed, type Report } from "../e2e/lib/report";
@@ -60,8 +79,9 @@ describe("the command", () => {
   test("runs every flow, or the named ones once in the suite's order", () => {
     expect(parseArguments(["ios"])).toEqual({
       platform: "ios",
-      flows: ["signup", "pair", "answers"],
+      flows: [...FLOW_NAMES],
     });
+    expect(FLOW_NAMES).toHaveLength(12);
     expect(parseArguments(["android", "answers", "signup", "answers"]).flows).toEqual([
       "signup",
       "answers",
@@ -493,6 +513,57 @@ describe("processes and logs", () => {
   });
 });
 
+describe("a command that lost the phone", () => {
+  const shell = (script: string, quietMs = 300) =>
+    run("sh", ["-c", script], {
+      ...common(),
+      env: baseEnv(),
+      timeoutMs: 20_000,
+      lost: { pattern: LOST_PHONE, quietMs },
+    });
+  const LINE = "Device became unreachable while processing terminateApp";
+
+  test("is stopped once it hangs, long before its time limit", async () => {
+    const started = Date.now();
+    const error = await shell(`echo "${LINE}" >&2; echo "  at a trace"; sleep 30`).catch((e) => e);
+    expect(error).toBeInstanceOf(Lost);
+    expect(error.message).toContain(`hung and was stopped after: ${LINE}`);
+    expect(Date.now() - started).toBeLessThan(10_000);
+  });
+
+  test("is lost too when it ends by itself, and may still recover", async () => {
+    const ended = shell(`echo "${LINE}"; exit 1`);
+    await expect(ended).rejects.toBeInstanceOf(Lost);
+    await expect(ended).rejects.toThrow("exited with 1 after:");
+    await expect(
+      shell(`echo "${LINE}"; for i in 1 2 3 4 5 6; do sleep 0.1; echo "$i"; done`, 1500),
+    ).resolves.toContain("6");
+    const other = shell("echo 'Assertion is false: \"Settings\" is visible'; exit 1");
+    await expect(other).rejects.toThrow("exited with 1");
+    await expect(other).rejects.not.toBeInstanceOf(Lost);
+  });
+
+  test("is known by what Maestro prints", () => {
+    for (const line of [
+      'Exception in thread "main" ios.IOSDeviceErrors$Unreachable: Device became unreachable while processing terminateApp',
+      "Caused by: maestro.utils.network.XCUITestServerError$Unreachable: Transport unreachable while processing tap",
+      "maestro.DeviceUnreachableException: Device became unreachable during terminateApp",
+      "iOS driver not ready in time, consider increasing timeout",
+      "Maestro Android driver did not start up in time on emulator [ emulator-5554 ]",
+    ]) {
+      expect(line).toMatch(LOST_PHONE);
+    }
+    for (const line of [
+      'Assertion is false: "Delete Account" is visible',
+      'Tap on "Try Again"... FAILED',
+      'No visible element found: "Account"',
+      "account: failed deletion... COMPLETED",
+    ]) {
+      expect(line).not.toMatch(LOST_PHONE);
+    }
+  });
+});
+
 describe("a stopped run", () => {
   const { PATH, ANDROID_HOME } = process.env;
   afterEach(() => {
@@ -657,6 +728,27 @@ test.each([
   }
 });
 
+// A decision as the gateway returns it.
+function decision(fields: Partial<Decision>): Decision {
+  return {
+    id: "d",
+    title: "Title",
+    state: "pending",
+    answer: null,
+    answered_via: null,
+    note: null,
+    priority: "normal",
+    notification_action: null,
+    applied_by_default: false,
+    chat_message: null,
+    relayed_by_agent_session_id: null,
+    parent_id: null,
+    follow_up_ids: [],
+    agent_session_id: "s",
+    ...fields,
+  };
+}
+
 describe("the agent script", () => {
   test("stays under the gateway's limit on sign-in requests", async () => {
     let now = 1_000_000;
@@ -679,31 +771,28 @@ describe("the agent script", () => {
     jest.spyOn(AbortSignal, "timeout").mockReturnValue(new AbortController().signal);
     const agent = new Agent(() => undefined);
     for (let i = 0; i < STARTS_PER_MINUTE + 2; i += 1) {
-      await agent.startSignIn("box", ["claude-code"]);
+      await agent.startSignIn("box", { harnesses: ["claude-code"] });
     }
     expect(at[STARTS_PER_MINUTE - 1]).toBe(1_000_000);
     expect(at[STARTS_PER_MINUTE]).toBeGreaterThanOrEqual(1_060_000);
   });
 
-  test("asks one decision of each input type", () => {
-    expect(QUESTIONS.map(({ ask }) => ask.input_type).sort()).toEqual(
-      [...inputTypeSchema.options].sort(),
+  test("asks a decision of each input type", () => {
+    expect(new Set(QUESTIONS.map(({ ask }) => ask.input_type))).toEqual(
+      new Set(inputTypeSchema.options),
     );
   });
 
   test("reports each answer that is missing, pending, stale, or wrong", () => {
-    const expected = QUESTIONS.map(({ ask, expected: answer }, i) => ({
+    const expected = QUESTIONS.map(({ ask, expected: answer, note }, i) => ({
       id: `d${i}`,
       title: ask.title,
       answer,
+      note,
     }));
-    const read: Decision[] = expected.map(({ id, title, answer }) => ({
-      id,
-      title,
-      state: "answered",
-      answer,
-      answered_via: "app",
-    }));
+    const read = expected.map(({ id, title, answer, note = null }) =>
+      decision({ id, title, state: "answered", answer, answered_via: "app", note }),
+    );
     expect(compareAnswers(expected, read)).toEqual([]);
     const changed = (index: number, change: Partial<Decision>) =>
       read.map((decision, i) => (i === index ? { ...decision, ...change } : decision));
@@ -713,6 +802,9 @@ describe("the agent script", () => {
     );
     expect(compareAnswers(expected, changed(0, { answered_via: "default" }))).toHaveLength(1);
     expect(compareAnswers(expected, changed(3, { title: "Another" }))).toHaveLength(1);
+    expect(compareAnswers(expected, changed(1, { note: null }))).toEqual([
+      expect.stringContaining("expected the note"),
+    ]);
     const wrong = { kind: "options" as const, option_ids: ["ios"] };
     expect(compareAnswers(expected, changed(2, { answer: wrong }))).toEqual([
       expect.stringContaining('read {"kind":"options","option_ids":["ios"]}'),
@@ -720,8 +812,313 @@ describe("the agent script", () => {
   });
 });
 
+describe("the checks through the gateway", () => {
+  test("a field that reads back wrong is a finding", () => {
+    const read = decision({ state: "answered", answer: { kind: "option", option_id: "a" } });
+    const answer = { kind: "option", option_id: "a" } as const;
+    expect(() => expectFields("It", read, { state: "answered", answer })).not.toThrow();
+    expect(() => expectFields("It", read, { state: "expired" })).toThrow(Mismatch);
+    expect(() => expectFields("It", read, { answer: { kind: "option", option_id: "b" } })).toThrow(
+      /It: expected answer .*"b".*read .*"a"/,
+    );
+  });
+
+  // Another decision can hold the very fields that a check expects.
+  test("another decision with the same fields is a finding", async () => {
+    const pending = { state: "pending", answer: null };
+    const approved = {
+      state: "answered",
+      answer: { kind: "approve" },
+      answered_via: "app",
+    } as const;
+    const returns = (...decisions: Decision[]) => jest.fn(async () => ({ decisions }));
+    const { signal } = new AbortController();
+
+    const right = decision({ id: "asked", ...pending });
+    await expect(read(returns(right), "asked")).resolves.toEqual(right);
+    const wrong = 'The gateway returned other ("Title") for asked';
+    await expect(read(returns(decision({ id: "other", ...pending })), "asked")).rejects.toThrow(
+      new Mismatch(wrong),
+    );
+    await expect(read(returns(right, decision({ id: "other" })), "asked")).rejects.toThrow(
+      Mismatch,
+    );
+    await expect(read(returns(), "asked")).rejects.toThrow("returned no decision for asked");
+
+    const settled = decision({ id: "asked", ...approved });
+    await expectSettled(returns(settled), "asked", approved, signal);
+    // It is reported at once, without the wait for an answer.
+    const other = returns(decision({ id: "other", ...approved }));
+    await expect(expectSettled(other, "asked", approved, signal)).rejects.toThrow(
+      new Mismatch(wrong),
+    );
+    expect(other).toHaveBeenCalledTimes(1);
+  });
+
+  // `shown` is what Maestro reads from the screen, and `menu` what the phone's own
+  // menu copies from it.
+  async function copyKey(phone: { clipboard: string | null; shown: string; menu?: string }) {
+    let clipboard = phone.clipboard;
+    const hidden: string[] = [];
+    const { steps = {} } = await FLOWS.keys({
+      phone: {
+        clipboard: async () => clipboard,
+        clearClipboard: async () => {
+          clipboard = "nothing";
+        },
+        paste: async () => undefined,
+      },
+      hide: (secret: string) => hidden.push(secret),
+    } as unknown as Parameters<typeof FLOWS.keys>[0]);
+    const step = async (name: string, value = "") =>
+      steps[name]?.(value, new AbortController().signal);
+    await step("boxes-copied");
+    clipboard = phone.menu ?? clipboard;
+    await step("boxes-secret", phone.shown);
+    await step("pasted", phone.clipboard === null ? "Label adk_".concat("a".repeat(43)) : "");
+    return hidden;
+  }
+
+  test("Copy is compared with the key on the screen, not with itself", async () => {
+    const key = `adk_${"a".repeat(43)}`;
+    const other = `adk_${"b".repeat(43)}`;
+    const name = "Install key secret";
+    expect(await copyKey({ clipboard: key, shown: name, menu: key })).toContain(key);
+    await copyKey({ clipboard: null, shown: `${name}, ${key}` });
+    // The button wrote another key than the one that the screen shows.
+    await expect(copyKey({ clipboard: other, shown: name, menu: key })).rejects.toThrow(Mismatch);
+    await expect(copyKey({ clipboard: null, shown: other })).rejects.toThrow(Mismatch);
+    // Nothing came from the screen, so the button's own text does not count.
+    await expect(copyKey({ clipboard: key, shown: name })).rejects.toThrow(
+      "The app did not give the secret of CI boxes",
+    );
+  });
+
+  test("only the expected refusal counts as one", async () => {
+    const refuse = (status: number, code: string) =>
+      Promise.reject(new Refusal("/mcp", status, JSON.stringify({ error: { code } })));
+    await expectRefused("It", refuse(401, "unauthenticated"), 401);
+    await expectRefused("It", refuse(200, "not_found"), "not_found");
+    await expect(expectRefused("It", Promise.resolve({ ok: true }), 401)).rejects.toThrow(Mismatch);
+    // An outage is not the refusal, and another attempt can still pass.
+    const outage = expectRefused("It", refuse(503, "unavailable"), 401);
+    await expect(outage).rejects.toThrow(Refusal);
+    await expect(
+      expectRefused("It", Promise.reject(new TypeError("fetch failed")), 401),
+    ).rejects.toThrow("fetch failed");
+  });
+
+  test("the agent reports a decline, a Mac's token, and a refused token", async () => {
+    const learned: string[] = [];
+    const agent = new Agent((secret) => learned.push(secret));
+    const { signal } = new AbortController();
+    const signIn = { code: "c", deviceSecret: "s", intervalMs: 1, expiresAt: Date.now() + 5000 };
+    const answers = [
+      Response.json({ status: "pending" }),
+      Response.json({ status: "declined" }),
+      Response.json({ status: "approved", api_token: { token: "adp_mac" } }),
+      Response.json({ status: "enrolled", connections: [{ harness: "codex", token: "adc_box" }] }),
+      Response.json({ harness: "macos" }),
+      Response.json({ error: { code: "unauthenticated" } }, { status: 401 }),
+      Response.json({ error: { code: "unavailable" } }, { status: 503 }),
+    ];
+    jest.spyOn(global, "fetch").mockImplementation(async () => answers.shift() ?? Response.error());
+    expect((await agent.outcome(signIn, signal)).status).toBe("declined");
+    expect((await agent.outcome(signIn, signal)).api_token?.token).toBe("adp_mac");
+    expect((await agent.enroll("adk_x", "box", ["codex"], signal)).status).toBe("enrolled");
+    expect(learned).toEqual(["adp_mac", "adc_box"]);
+    expect(await agent.connected("adp_mac", signal)).toBe("macos");
+    expect(await agent.connected("adp_mac", signal)).toBeNull();
+    await expect(agent.connected("adp_mac", signal)).rejects.toMatchObject({ status: 503 });
+  });
+});
+
+// A real request. Jest's fetch is React Native's, which has no network here.
+function send(url: string, token = "", body = ""): Promise<{ status: number; text: string }> {
+  return new Promise((settle, fail) => {
+    const headers = { Authorization: `Bearer ${token}` };
+    const sent = request(url, { method: "POST", headers, agent: false }, (response) => {
+      let text = "";
+      response.on("data", (chunk) => {
+        text += chunk;
+      });
+      response.on("end", () => settle({ status: response.statusCode ?? 0, text }));
+      response.on("error", fail);
+    });
+    sent.on("error", fail);
+    sent.end(body);
+  });
+}
+
+describe("the bridge between the two halves", () => {
+  const call = (bridge: Bridge, step: string, value = "", token = bridge.token) =>
+    send(`${bridge.url}/${step}`, token, JSON.stringify({ value }));
+  const { signal } = new AbortController();
+
+  test("runs a step once, with its value, and returns its results", async () => {
+    const step = jest.fn(async (value: string) => ({ digest: `got ${value}` }));
+    const bridge = await openBridge({ step, other: async () => undefined }, { signal });
+    try {
+      expect(bridge.missed()).toEqual(["step", "other"]);
+      for (const value of ["x", "y"]) {
+        const { status, text } = await call(bridge, "step", value);
+        expect([status, JSON.parse(text)]).toEqual([200, { digest: "got x" }]);
+      }
+      expect(step).toHaveBeenCalledTimes(1);
+      expect(bridge.missed()).toEqual(["other"]);
+      expect(bridge.failure()).toBeNull();
+    } finally {
+      await bridge.stop();
+    }
+    await expect(call(bridge, "other")).rejects.toThrow();
+  });
+
+  test("refuses another attempt's token and a step that does not exist", async () => {
+    const step = jest.fn(async () => undefined);
+    const bridge = await openBridge({ step }, { signal });
+    try {
+      expect((await call(bridge, "step", "", "0".repeat(48))).status).toBe(401);
+      expect(step).not.toHaveBeenCalled();
+      expect(bridge.failure()).toBeNull();
+      expect((await call(bridge, "constructor")).status).toBe(404);
+      expect(String(bridge.failure())).toContain('unknown step "constructor"');
+    } finally {
+      await bridge.stop();
+    }
+  });
+
+  test("keeps a step's error to itself, and ends a step that takes too long", async () => {
+    const bridge = await openBridge(
+      {
+        wrong: async () => {
+          throw new Mismatch("read adc_secret");
+        },
+        slow: () => new Promise<void>(() => undefined),
+      },
+      { signal, timeoutMs: 50, stopMs: 50 },
+    );
+    try {
+      const wrong = await call(bridge, "wrong");
+      expect(wrong.status).toBe(500);
+      expect(wrong.text).not.toContain("adc_secret");
+      expect(bridge.failure()).toBeInstanceOf(Mismatch);
+      expect((await call(bridge, "slow")).status).toBe(500);
+    } finally {
+      await bridge.stop();
+    }
+  });
+
+  test("ends its steps with the attempt", async () => {
+    const attempt = new AbortController();
+    const bridge = await openBridge(
+      { slow: () => new Promise<void>(() => undefined) },
+      { signal: attempt.signal, stopMs: 50 },
+    );
+    const waiting = call(bridge, "slow");
+    await new Promise((settle) => setTimeout(settle, 50));
+    attempt.abort();
+    expect((await waiting).status).toBe(500);
+    expect(String(bridge.failure())).toContain("was stopped");
+    await bridge.stop();
+  });
+});
+
+test("a stopped bridge has no step at work any more", async () => {
+  const events: string[] = [];
+  const bridge = await openBridge(
+    {
+      late: async () => {
+        await new Promise((settle) => setTimeout(settle, 200));
+        events.push("the step ended");
+      },
+    },
+    { signal: new AbortController().signal, timeoutMs: 20 },
+  );
+  // The step takes too long, so the flow goes on without it.
+  expect((await send(`${bridge.url}/late`, bridge.token, "{}")).status).toBe(500);
+  expect(events).toEqual([]);
+  await bridge.stop();
+  expect(events).toEqual(["the step ended"]);
+});
+
+test("the app's connection goes through the forwarder until it is offline", async () => {
+  const server = createServer((_request, response) => response.end("deployment"));
+  const listen = (on: Server) =>
+    new Promise<number>((settle) => {
+      on.listen(0, "127.0.0.1", () => settle((on.address() as AddressInfo).port));
+    });
+  const to = await listen(server);
+  // A port that was free a moment ago.
+  const probe = createServer();
+  const from = await listen(probe);
+  await new Promise((settle) => probe.close(settle));
+  const forwarder = await startForwarder(from, to);
+  const get = async () => (await send(`http://127.0.0.1:${from}`)).text;
+  try {
+    expect(await get()).toBe("deployment");
+    forwarder.setOnline(false);
+    await expect(get()).rejects.toThrow();
+    forwarder.setOnline(true);
+    expect(await get()).toBe("deployment");
+  } finally {
+    await forwarder.stop();
+    server.closeAllConnections();
+    await new Promise((settle) => server.close(settle));
+  }
+  await expect(get()).rejects.toThrow();
+});
+
+describe("the evidence of a flow", () => {
+  const { PATH } = process.env;
+  afterEach(() => {
+    process.env.PATH = PATH;
+  });
+  // A stand-in for Maestro that leaves one screenshot of the flow's own, one of
+  // the failure, and what it got.
+  async function fail(secretShown: boolean) {
+    const bin = join(scratch, "bin");
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(
+      join(bin, "maestro"),
+      '#!/bin/bash\necho "$*" > args\necho "token $MAESTRO_BRIDGE_TOKEN"\nmkdir -p debug/keys/screenshots\ntouch own.png debug/keys/screenshots/step-001-tap.png\nexit 1\n',
+      { mode: 0o755 },
+    );
+    const evidence = join(scratch, `evidence-${secretShown}`);
+    const redactor = new Redactor();
+    redactor.add("bridge-token");
+    await expect(
+      runMaestro({
+        env: { PATH: `${bin}:${PATH}` },
+        device: "phone",
+        file: "keys.yaml",
+        variables: { CODE: "ABCD2345" },
+        secrets: { MAESTRO_BRIDGE_TOKEN: "bridge-token" },
+        secretShown: () => secretShown,
+        scratch: join(scratch, "maestro"),
+        evidence,
+        redactor,
+      }),
+    ).rejects.toThrow("exited with 1");
+    return { files: readdirSync(evidence).sort(), log: join(evidence, "maestro.log") };
+  }
+
+  test("has the failure's screenshot, unless a secret can be on it", async () => {
+    // Maestro is found through this process's PATH.
+    process.env.PATH = `${join(scratch, "bin")}:${PATH}`;
+    expect((await fail(false)).files).toEqual(["maestro.log", "own.png", "step-001-tap.png"]);
+    expect((await fail(true)).files).toEqual(["maestro.log", "own.png"]);
+  });
+
+  test("has no secret in an argument or a log", async () => {
+    process.env.PATH = `${join(scratch, "bin")}:${PATH}`;
+    const { log } = await fail(false);
+    expect(readFileSync(join(scratch, "maestro/args"), "utf8")).not.toContain("bridge-token");
+    expect(readFileSync(log, "utf8")).toContain("token [redacted]");
+  });
+});
+
 describe("the suite", () => {
-  const signupOnly = { signup: FLOWS.signup, pair: FLOWS.signup, answers: FLOWS.signup };
+  const signupOnly = Object.fromEntries(FLOW_NAMES.map((name) => [name, FLOWS.signup]));
   const original = { ...FLOWS };
   beforeEach(() => Object.assign(FLOWS, signupOnly));
   afterEach(() => Object.assign(FLOWS, original));
@@ -732,7 +1129,14 @@ describe("the suite", () => {
     const value: SuiteTools = {
       runId: "r1",
       agent: new Agent(() => undefined),
-      reset: jest.fn(async () => undefined),
+      backend: { call: async () => null, setOnline: jest.fn() },
+      phone: {
+        reset: jest.fn(async () => undefined),
+        clipboard: async () => null,
+        clearClipboard: async () => undefined,
+        paste: async () => undefined,
+      },
+      hide: () => undefined,
       tap: async (file, variables, evidence) => {
         taps.push(`${evidence} ${file} ${variables.SIGNED_UP ?? ""}`.trim());
         const error = outcomes[file]?.shift();
@@ -770,7 +1174,7 @@ describe("the suite", () => {
       "r1-pair-1 pair.yaml",
       "r1-pair-1-cleanup steps/delete-account.yaml yes",
     ]);
-    expect(value.reset).toHaveBeenCalledTimes(3);
+    expect(value.phone.reset).toHaveBeenCalledTimes(3);
     expect(passed(report(result))).toBe(false);
   });
 
@@ -802,6 +1206,44 @@ describe("the suite", () => {
     expect(passed(report(result))).toBe(false);
   });
 
+  test("a flow file that skips a step fails, and a step's own error explains a failure", async () => {
+    FLOWS.answers = async () => ({
+      variables: {},
+      work: ({ appDone }) => appDone,
+      steps: { cancel: async () => undefined },
+    });
+    const skipped = await runSuite(["answers"], tools({}).value);
+    expect(skipped.flows[0]).toMatchObject({ status: "failed" });
+    expect(skipped.flows[0]?.failures[0]).toContain("never called these steps: cancel");
+
+    FLOWS.answers = async () => ({
+      variables: {},
+      work: ({ appDone }) => appDone,
+      steps: {
+        cancel: async () => {
+          throw new Mismatch("the decision was still pending");
+        },
+      },
+    });
+    const { value, taps } = tools({});
+    const tap = value.tap;
+    value.tap = async (file, variables, evidence, options) => {
+      await tap(file, variables, evidence, options);
+      if (options?.secrets !== undefined) {
+        const { MAESTRO_BRIDGE_URL: url, MAESTRO_BRIDGE_TOKEN: token } = options.secrets;
+        value.backend.setOnline(false);
+        await send(`${url}/cancel`, token, "{}");
+        throw new Error("Maestro exited with 1");
+      }
+    };
+    const result = await runSuite(["answers"], value);
+    // It is a finding, so the attempt is not repeated.
+    expect(result.flows[0]?.failures).toEqual(["the decision was still pending"]);
+    expect(taps).toHaveLength(2);
+    // The app is online again for the cleanup, however the attempt ended.
+    expect(jest.mocked(value.backend.setOnline).mock.calls).toEqual([[true], [false], [true]]);
+  });
+
   test("a stopped run cleans up and reports the flows it did not run", async () => {
     const stop = new AbortController();
     const { value, taps } = tools({}, { signal: stop.signal });
@@ -824,6 +1266,57 @@ describe("the suite", () => {
     const result = await runSuite(["signup"], value);
     expect(result.flows[0]?.status).toBe("passed");
     expect(passed(report(result))).toBe(false);
+  });
+
+  // Maestro lost the phone in the first try of the cleanup.
+  const lost = () => new Lost("maestro hung after: Device became unreachable");
+
+  test("a cleanup that lost the phone runs once more, and the report names it", async () => {
+    const { value, taps } = tools({ "steps/delete-account.yaml": [lost()] });
+    const result = await runSuite(["signup"], value);
+    expect(taps).toEqual([
+      "r1-signup-1 signup.yaml",
+      "r1-signup-1-cleanup steps/delete-account.yaml yes",
+      "r1-signup-1-cleanup-2 steps/delete-account.yaml yes",
+    ]);
+    expect(result.cleanupFailures).toEqual([]);
+    expect(passed(report(result))).toBe(true);
+    expect(describeReport(report(result))).toMatch(
+      /## Cleanups that passed only after a retry.*e2e-r1-signup-1\+clerk_test@example\.com: .*became unreachable/s,
+    );
+    const clean = await runSuite(["signup"], tools({}).value);
+    expect(describeReport(report(clean))).not.toContain("only after a retry");
+  });
+
+  test("a cleanup that the app refuses, or that loses the phone twice, fails the run", async () => {
+    const refused = tools({ "steps/delete-account.yaml": [new Error("no Account row")] });
+    const first = await runSuite(["signup"], refused.value);
+    expect(refused.taps).toHaveLength(2);
+    expect(first).toMatchObject({ cleanupRetries: [] });
+    expect(passed(report(first))).toBe(false);
+    for (const again of [lost(), new Error("no Account row")]) {
+      const { value, taps } = tools({ "steps/delete-account.yaml": [lost(), again] });
+      const result = await runSuite(["signup"], value);
+      expect(taps).toHaveLength(3);
+      expect(result.cleanupRetries).toEqual([]);
+      expect(result.cleanupFailures).toHaveLength(2);
+      expect(passed(report(result))).toBe(false);
+    }
+  });
+
+  test("a repeated cleanup may find the account gone only if Clerk then proves it", async () => {
+    const clerk = (gone: boolean) => ({
+      find: async () => "u1",
+      gone: async () => gone,
+      remove: jest.fn(async () => undefined),
+    });
+    const lose = () => ({ "steps/delete-account.yaml": [lost()] });
+    const good = tools(lose(), { clerk: clerk(true) });
+    expect(passed(report(await runSuite(["signup"], good.value)))).toBe(true);
+    expect(good.taps.at(-1)).toBe("r1-signup-1-cleanup-2 steps/delete-account.yaml no");
+    const still = await runSuite(["signup"], tools(lose(), { clerk: clerk(false) }).value);
+    expect(still.cleanupFailures).toEqual([expect.stringContaining("did not delete")]);
+    expect(passed(report(still))).toBe(false);
   });
 
   test("with the Clerk key, the user must have existed and must be gone", async () => {
@@ -858,7 +1351,7 @@ describe("the suite", () => {
   });
 
   test("no flows, or a flow that did not run, is not a pass", () => {
-    const empty = report({ flows: [], cleanupFailures: [], usersLeft: [] });
+    const empty = report({ flows: [], cleanupRetries: [], cleanupFailures: [], usersLeft: [] });
     expect(passed(empty)).toBe(false);
     const flows = [{ flow: "pair" as const, status: "not run" as const, seconds: 0, failures: [] }];
     expect(passed({ ...empty, flows })).toBe(false);

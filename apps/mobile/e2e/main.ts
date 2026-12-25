@@ -61,6 +61,7 @@ async function main(options: Options): Promise<number> {
     seconds: 0,
     setup: [],
     flows: [],
+    cleanupRetries: [],
     cleanupFailures: [],
     usersLeft: [],
   };
@@ -95,7 +96,7 @@ async function main(options: Options): Promise<number> {
     if (reused) {
       say("Reused the build of the same source, tools, and configuration");
     }
-    await step("Start the private backend", () =>
+    const backend = await step("Start the private backend", () =>
       startBackend(workspace, options, { redactor, signal: stop.signal, logs }, (what, service) =>
         cleanups.push({ what, undo: service.stop }),
       ),
@@ -114,24 +115,34 @@ async function main(options: Options): Promise<number> {
     await step("Start the simulated phone", device.boot);
     await step("Install the app", () => device.install(app));
 
+    // A failure can come from the driver itself, so the next run gets a new one.
+    let newDriver = false;
     const env = maestroEnv(options.platform === "android" ? androidEnv() : baseEnv());
     const suite = await runSuite(options.flows, {
       runId,
       agent: new Agent((secret) => redactor.add(secret)),
-      reset: device.reset,
-      tap: async (file, variables, evidence, signal) => {
+      backend,
+      phone: device,
+      tap: async (file, variables, evidence, { signal, secrets, secretShown } = {}) => {
         await device.ready();
+        const reinstall = newDriver;
+        newDriver = true;
         await runMaestro({
           env,
           device: device.id(),
           file: join(here, "flows", file),
           variables,
+          secrets,
+          secretShown,
+          newDriver: reinstall,
           scratch: join(workspace.temp, "maestro", evidence),
           evidence: join(output, "flows", evidence),
           redactor,
           signal,
         });
+        newDriver = false;
       },
+      hide: (secret) => redactor.add(secret),
       saveLog: (evidence) => device.saveLog(join(output, "flows", evidence, "device.log")),
       clerk: options.clerkSecretKey === null ? null : clerkUsers(options.clerkSecretKey),
       signal: stop.signal,

@@ -1,12 +1,5 @@
-# Leaves a decision screen the way each platform does.
+# Leaves a decision or agent screen that the inbox opened.
 appId: sh.kidus.agentdesk
 ---
-- runFlow:
-    when: { platform: Android }
-    commands:
-      - back
-- runFlow:
-    when: { platform: iOS }
-    commands:
-      - tapOn: { id: "BackButton" }
+- runFlow: go-back.yaml
 - extendedWaitUntil: { visible: "Needs you.*", timeout: 15000 }

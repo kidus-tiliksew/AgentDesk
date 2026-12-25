@@ -1,0 +1,39 @@
+# Moves one time row, FIELD, to HOUR:00. The row must be on the screen. Android's dialog takes the hour as text.
+# On iOS each tap on the wheel's next row moves it by one hour, so DOWN and UP
+# count the taps, and PERIOD says whether AM becomes PM. SHOWN is the new time as
+# an iPhone writes it.
+appId: sh.kidus.agentdesk
+---
+- tapOn: "${FIELD}.*"
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - tapOn: "Switch to text input mode.*"
+      - tapOn: { id: "android:id/input_hour" }
+      - eraseText: 2
+      - inputText: ${HOUR}
+      - tapOn: { id: "android:id/input_minute" }
+      - eraseText: 2
+      - inputText: "00"
+      - tapOn: "OK"
+      - extendedWaitUntil: { visible: "${FIELD}, ${HOUR}:00", timeout: 10000 }
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - extendedWaitUntil: { visible: "\\d+ o.clock", timeout: 10000 }
+      - repeat:
+          times: ${DOWN}
+          commands:
+            - tapOn: { text: "\\d+ o.clock", point: "50%,65%" }
+      - repeat:
+          times: ${UP}
+          commands:
+            - tapOn: { text: "\\d+ o.clock", point: "50%,35%" }
+      - runFlow:
+          when: { true: "${PERIOD == 'yes'}" }
+          commands:
+            - tapOn: { text: "AM", point: "50%,65%" }
+      - takeScreenshot: time-wheels
+      # A tap beside the wheels closes them.
+      - tapOn: { point: "50%,10%" }
+      - extendedWaitUntil: { visible: "${SHOWN}", timeout: 10000 }

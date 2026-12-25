@@ -1,7 +1,11 @@
 import type { Agent } from "../agent.ts";
 import { FLOWS, Mismatch } from "../flows.ts";
+import type { Backend } from "./backend.ts";
+import { type Bridge, openBridge } from "./bridge.ts";
 import type { ClerkUsers } from "./clerk.ts";
 import { MAX_ATTEMPTS } from "./config.ts";
+import type { Device } from "./device.ts";
+import { Lost } from "./exec.ts";
 import type { FlowName } from "./options.ts";
 import type { FlowResult } from "./report.ts";
 
@@ -12,16 +16,23 @@ import type { FlowResult } from "./report.ts";
 export type SuiteTools = {
   runId: string;
   agent: Agent;
-  // Leaves the app without data or a saved sign-in.
-  reset: () => Promise<void>;
+  backend: Backend;
+  // `reset` leaves the app without data or a saved sign-in.
+  phone: Pick<Device, "reset" | "clipboard" | "clearClipboard" | "paste">;
   // Runs one file of flows/ against the phone. `evidence` names the directory
   // for its screenshots and log.
   tap: (
     file: string,
     variables: Record<string, string>,
     evidence: string,
-    signal?: AbortSignal,
+    options?: {
+      signal?: AbortSignal;
+      secrets?: Record<`MAESTRO_${string}`, string>;
+      secretShown?: () => boolean;
+    },
   ) => Promise<void>;
+  // Keeps a secret out of everything the run writes from now on.
+  hide: (secret: string) => void;
   // Keeps the phone's own log for a failed attempt.
   saveLog: (evidence: string) => Promise<void>;
   // Null without the development instance's secret key.
@@ -32,6 +43,7 @@ export type SuiteTools = {
 
 export type SuiteResult = {
   flows: FlowResult[];
+  cleanupRetries: string[];
   cleanupFailures: string[];
   usersLeft: string[];
 };
@@ -45,7 +57,12 @@ export function notRun(flows: FlowName[], why: string): FlowResult[] {
 }
 
 export async function runSuite(names: FlowName[], tools: SuiteTools): Promise<SuiteResult> {
-  const result: SuiteResult = { flows: [], cleanupFailures: [], usersLeft: [] };
+  const result: SuiteResult = {
+    flows: [],
+    cleanupRetries: [],
+    cleanupFailures: [],
+    usersLeft: [],
+  };
   for (const flow of names) {
     if (tools.signal.aborted) {
       result.flows.push(...notRun([flow], "The run was stopped."));
@@ -97,18 +114,46 @@ function pattern(text: string): string {
 async function attempt(flow: FlowName, id: string, tools: SuiteTools): Promise<unknown> {
   const halves = new AbortController();
   const signal = AbortSignal.any([tools.signal, halves.signal]);
-  const { agent } = tools;
-  const machine = `e2e-${id}`;
+  const { agent, backend, phone } = tools;
+  const email = address(id);
+  let secretShown = false;
+  const context = {
+    agent,
+    backend: {
+      ...backend,
+      call: (name: string, args?: Record<string, string>) => backend.call(name, args, signal),
+    },
+    phone,
+    email,
+    machine: `e2e-${id}`,
+    signal,
+    showsSecret: (shown: boolean) => {
+      secretShown = shown;
+    },
+    hide: tools.hide,
+  };
+  let bridge: Bridge | null = null;
   try {
-    await tools.reset();
-    const { variables, work } = await FLOWS[flow]({ agent, machine, signal });
-    const app = tools.tap(
-      `${flow}.yaml`,
-      { EMAIL: address(id), EMAIL_PATTERN: pattern(address(id)), ...variables },
-      id,
-      signal,
-    );
-    const both = [app, work({ agent, machine, signal, appDone: app })];
+    // An earlier attempt can have ended while the app was offline.
+    backend.setOnline(true);
+    await phone.reset();
+    const { variables, work, steps = {} } = await FLOWS[flow](context);
+    const open = await openBridge(steps, { signal });
+    bridge = open;
+    tools.hide(open.token);
+    const app = tools
+      .tap(`${flow}.yaml`, { EMAIL: email, EMAIL_PATTERN: pattern(email), ...variables }, id, {
+        signal,
+        secrets: { MAESTRO_BRIDGE_URL: open.url, MAESTRO_BRIDGE_TOKEN: open.token },
+        secretShown: () => secretShown,
+      })
+      .then(() => {
+        const missed = open.missed();
+        if (missed.length > 0) {
+          throw new Error(`The flow file never called these steps: ${missed.join(", ")}`);
+        }
+      });
+    const both = [app, work({ ...context, appDone: app })];
     try {
       await Promise.all(both);
     } catch (error) {
@@ -118,12 +163,20 @@ async function attempt(flow: FlowName, id: string, tools: SuiteTools): Promise<u
     }
     return null;
   } catch (error) {
-    return error;
+    // A step's own error says more than the flow file that stopped because of it.
+    return bridge?.failure() ?? error;
+  } finally {
+    // The agent's requests end with the attempt, and then its steps do.
+    halves.abort();
+    await bridge?.stop();
+    backend.setOnline(true);
   }
 }
 
 // Deletes the attempt's account in the app, and checks Clerk when the key is
-// there. It runs after a stopped run too, so it takes no signal.
+// there. It runs after a stopped run too, so it takes no signal. A flow gets a
+// second attempt after any failure of the app's half. A cleanup gets one only
+// when Maestro lost the phone, because every other failure is the app's answer.
 async function cleanUp(id: string, ok: boolean, tools: SuiteTools, result: SuiteResult) {
   const { clerk } = tools;
   const email = address(id);
@@ -144,10 +197,29 @@ async function cleanUp(id: string, ok: boolean, tools: SuiteTools, result: Suite
       failed(message(error));
     }
   }
+  const deleteAccount = (signedUp: boolean, evidence: string) =>
+    tools.tap("steps/delete-account.yaml", { SIGNED_UP: signedUp ? "yes" : "no" }, evidence);
   try {
-    await tools.tap("steps/delete-account.yaml", { SIGNED_UP: ok ? "yes" : "no" }, `${id}-cleanup`);
+    await deleteAccount(ok, `${id}-cleanup`);
   } catch (error) {
-    failed(message(error));
+    let retried = false;
+    if (error instanceof Lost) {
+      tools.say(`cleanup of ${email} lost the phone, and runs again`);
+      // The phone can be lost after the deletion, and then only sign-in shows. A
+      // known Clerk user still has to be gone below, so that proves the deletion.
+      retried = await deleteAccount(ok && user === null, `${id}-cleanup-2`).then(
+        () => true,
+        (again) => {
+          failed(message(again));
+          return false;
+        },
+      );
+    }
+    if (retried) {
+      result.cleanupRetries.push(`${email}: ${message(error)}`);
+    } else {
+      failed(message(error));
+    }
   }
   if (clerk === null) {
     result.usersLeft.push(email);

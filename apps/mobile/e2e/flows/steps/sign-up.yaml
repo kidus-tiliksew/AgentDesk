@@ -2,11 +2,8 @@
 # signed-in inbox. The runner has reset the app, so it opens on sign-in.
 appId: sh.kidus.agentdesk
 ---
-- launchApp:
-    stopApp: true
-    permissions: { all: unset }
 # Android reads the placeholder in place of the label.
-- extendedWaitUntil: { visible: "Email address.*|you@example.com", timeout: 180000 }
+- runFlow: { file: open-app.yaml, env: { SHOWS: "Email address.*|you@example.com" } }
 - tapOn: "Email address.*|you@example.com"
 - inputText: ${EMAIL}
 - extendedWaitUntil: { visible: ".*${EMAIL_PATTERN}.*", timeout: 15000 }

@@ -1,0 +1,19 @@
+# Starts the app and waits until SHOWS is on its screen. After a start on an
+# iPhone, Maestro can read the system's app switcher in place of the app, which
+# is on the screen by then. It did so for three minutes, until the flow failed,
+# and the next start was right. So this starts the app again after a minute.
+appId: sh.kidus.agentdesk
+---
+- launchApp:
+    stopApp: true
+    permissions: { all: unset }
+- extendedWaitUntil: { visible: "${SHOWS}", timeout: 60000, optional: true }
+- repeat:
+    times: 3
+    while: { notVisible: "${SHOWS}" }
+    commands:
+      - launchApp:
+          stopApp: true
+          permissions: { all: unset }
+      - extendedWaitUntil: { visible: "${SHOWS}", timeout: 60000, optional: true }
+- assertVisible: "${SHOWS}"

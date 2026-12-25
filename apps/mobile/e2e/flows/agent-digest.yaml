@@ -1,0 +1,107 @@
+# An agent's live status, history, and decisions, and a digest opened by its
+# link, as its push opens it (req-mobile-app AC-2.2, AC-2.3, REQ-4).
+appId: sh.kidus.agentdesk
+---
+- runFlow: steps/sign-up.yaml
+- runFlow: steps/pair-machine.yaml
+- tapOn: "Inbox.*"
+- extendedWaitUntil: { visible: "All caught up", timeout: 15000 }
+- runScript: { file: steps/tell.js, env: { STEP: "start" } }
+- extendedWaitUntil: { visible: "Decision: Ship the beta.*", timeout: 15000 }
+- scrollUntilVisible: { element: "Agent: Release agent.*", direction: DOWN, timeout: 60000 }
+- tapOn: "Agent: Release agent.*"
+- extendedWaitUntil: { visible: "Tests the beta", timeout: 15000 }
+- assertVisible: "Working"
+- assertVisible: "Release agent . acme/release"
+- assertVisible: { text: "2 pending decisions", label: "agent: status" }
+- assertVisible: "https://agentdesk.kidus.sh/"
+- tapOn: "Open https://agentdesk.kidus.sh/"
+# The first start of Safari on a hosted Mac takes up to half a minute and more.
+- extendedWaitUntil: { notVisible: "Release agent . acme/release", timeout: 120000, label: "agent: open link" }
+- takeScreenshot: agent-link
+- launchApp: { stopApp: false }
+- extendedWaitUntil: { visible: "Release agent . acme/release", timeout: 30000 }
+- scrollUntilVisible: { element: "Builds the beta", direction: DOWN, label: "agent: history", timeout: 60000 }
+- scrollUntilVisible: { element: "Tests the beta", direction: UP, timeout: 60000 }
+
+# Each change shows without a refresh.
+- runScript: { file: steps/tell.js, env: { STEP: "update" } }
+- extendedWaitUntil: { visible: "Needs a signature", timeout: 5000, label: "agent: live status" }
+- assertVisible: "Blocked"
+- runScript: { file: steps/tell.js, env: { STEP: "silence" } }
+- extendedWaitUntil: { visible: "Stale", timeout: 5000, label: "agent: stale" }
+- takeScreenshot: agent
+
+# Its decisions open and answer from here.
+- scrollUntilVisible: { element: "Decision: Ship the beta.*", direction: DOWN, timeout: 60000 }
+- tapOn: "Decision: Ship the beta.*"
+- extendedWaitUntil: { visible: "Add note", timeout: 15000 }
+- assertVisible: { text: "Ship the beta\\?(, .*)?", label: "agent: open a decision" }
+- runFlow: steps/go-back.yaml
+- extendedWaitUntil: { visible: "Timeline|Waiting on you", timeout: 15000 }
+- scrollUntilVisible: { element: "Approve: Tag the commit.*", direction: DOWN, centerElement: true, timeout: 60000 }
+# As in inbox.yaml, Undo shows for four seconds only.
+- tapOn: { text: "Approve: Tag the commit.*", waitToSettleTimeoutMs: 500 }
+- tapOn: "Undo"
+- extendedWaitUntil: { visible: "Approve: Tag the commit.*", timeout: 10000, label: "agent: undo" }
+- tapOn: "Approve: Tag the commit.*"
+- extendedWaitUntil: { notVisible: "Undo", timeout: 20000 }
+- runScript: { file: steps/tell.js, env: { STEP: "tagged" }, label: "agent: answer from a card" }
+- runFlow: steps/back-to-inbox.yaml
+
+# The digest, by its link.
+- runScript: { file: steps/tell.js, env: { STEP: "digest" } }
+- runFlow: { file: steps/open-link.yaml, env: { LINK: "agentdesk://digest/${output.digest}" } }
+- extendedWaitUntil: { visible: "While you were away", timeout: 30000, label: "digest: open by its link" }
+- assertVisible: ".+ . \\d{1,2}:\\d\\d.*"
+- assertVisible: { text: "2 Waiting on you", label: "digest: counts" }
+- assertVisible: "0 Answered"
+- takeScreenshot: digest
+- scrollUntilVisible: { element: "Decision: Ship the beta\\?, Pending.*", direction: DOWN, timeout: 60000 }
+- tapOn: "Decision: Ship the beta\\?, Pending.*"
+- extendedWaitUntil: { visible: "Add note", timeout: 15000 }
+- assertVisible: { text: "Ship the beta\\?(, .*)?", label: "digest: open a decision" }
+- runFlow: steps/go-back.yaml
+- extendedWaitUntil: { visible: "While you were away", timeout: 15000 }
+- scrollUntilVisible: { element: "Approve: Announce the beta.*", direction: DOWN, centerElement: true, timeout: 60000 }
+- tapOn: "Approve: Announce the beta.*"
+- extendedWaitUntil: { notVisible: "Undo", timeout: 20000 }
+- runScript: { file: steps/tell.js, env: { STEP: "announced" }, label: "digest: answer from a card" }
+- scrollUntilVisible: { element: "Event: Decision expired, Keep the old guide.*", direction: DOWN, timeout: 60000 }
+- tapOn: "Event: Decision expired, Keep the old guide.*"
+- extendedWaitUntil: { visible: "Expired\\. Expired without an answer.*", timeout: 15000 }
+- assertVisible: { text: "Keep the old guide\\?(, .*)?", label: "digest: open an event's decision" }
+- runFlow: steps/go-back.yaml
+- scrollUntilVisible: { element: "Event: Agent done, Docs agent", direction: DOWN, timeout: 60000 }
+- tapOn: "Event: Agent done, Docs agent"
+- extendedWaitUntil: { visible: "Guide written", timeout: 15000, label: "digest: open an event's agent" }
+- runFlow: steps/go-back.yaml
+- extendedWaitUntil: { visible: "Event: Agent done, Docs agent", timeout: 15000 }
+
+# It shows each decision and agent as it is now.
+- scrollUntilVisible: { element: "1 Waiting on you", direction: UP, timeout: 60000 }
+- runScript: { file: steps/tell.js, env: { STEP: "settle" } }
+- extendedWaitUntil: { visible: "2 Answered", timeout: 5000 }
+- scrollUntilVisible: { element: "Decision: Ship the beta\\?, Answered in chat.*", direction: DOWN, label: "digest: live outcome", timeout: 60000 }
+- assertVisible: "Every decision in this digest has settled."
+- tapOn: "Decision: Ship the beta\\?, Answered in chat.*"
+- extendedWaitUntil: { visible: "Approved\\. Answered in chat.*", timeout: 15000 }
+- assertVisible: { text: "Ship the beta\\?(, .*)?", label: "digest: open a settled decision" }
+- runFlow: steps/go-back.yaml
+- runScript: { file: steps/tell.js, env: { STEP: "forget" } }
+- scrollUntilVisible: { element: "Ended agent", direction: DOWN, label: "digest: agent is gone", timeout: 60000 }
+- tapOn: "History"
+- extendedWaitUntil: { visible: "Decision: Keep the old guide.*", timeout: 15000 }
+- longPressOn: "Decision: Keep the old guide.*"
+- extendedWaitUntil: { visible: "Delete .Keep the old guide.*", timeout: 10000 }
+- tapOn: "(?i)delete decision"
+- extendedWaitUntil: { notVisible: "Decision: Keep the old guide.*", timeout: 15000 }
+- tapOn: "Inbox.*"
+- extendedWaitUntil: { visible: "While you were away|Events", timeout: 15000 }
+- scrollUntilVisible: { element: "Decision unavailable", direction: DOWN, label: "digest: decision is gone", timeout: 60000 }
+- takeScreenshot: digest-unavailable
+
+- runFlow: { file: steps/open-link.yaml, env: { LINK: "agentdesk://digest/unknown" } }
+- extendedWaitUntil: { visible: "Digest not found", timeout: 15000, label: "digest: not found" }
+- runFlow: { file: steps/open-link.yaml, env: { LINK: "agentdesk://agent/unknown" } }
+- extendedWaitUntil: { visible: "Agent not found", timeout: 15000, label: "agent: not found" }

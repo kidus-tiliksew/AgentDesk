@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { APP_ID, IOS_DEVICE, TIMEOUTS } from "./config.ts";
+import { APP_ID, APP_SCHEME, IOS_DEVICE, TIMEOUTS } from "./config.ts";
 import type { Device } from "./device.ts";
 import { baseEnv, type RunOptions, run } from "./exec.ts";
 
@@ -59,8 +59,8 @@ export function iosPhone(common: Common): Device {
     }
     return udid;
   };
-  const simctl = (args: string[], timeoutMs = TIMEOUTS.deviceCommand) =>
-    run("xcrun", ["simctl", ...args], { env, log, redactor, timeoutMs, signal });
+  const simctl = (args: string[], timeoutMs = TIMEOUTS.deviceCommand, input?: string) =>
+    run("xcrun", ["simctl", ...args], { env, log, redactor, timeoutMs, signal, input });
   // Cleanup runs after a stopped run too, so the run's signal does not stop it.
   const simctlAlways = (args: string[], timeoutMs = TIMEOUTS.evidence, file = log) =>
     run("xcrun", ["simctl", ...args], { env, log: file, redactor, timeoutMs });
@@ -84,6 +84,17 @@ export function iosPhone(common: Common): Device {
       udid = created.trim().split("\n").at(-1) || null;
       signal?.throwIfAborted();
       await simctl(["bootstatus", id(), "-b"], TIMEOUTS.deviceBoot);
+      // The simulator asks before it opens a link from outside, and a tapped push
+      // never does. This records the person's yes in advance. Without it,
+      // flows/steps/open-link.yaml answers the question.
+      const approval = `com.apple.CoreSimulator.CoreSimulatorBridge-->${APP_SCHEME}`;
+      await simctl(
+        [
+          ...["spawn", id(), "defaults", "write"],
+          ...["com.apple.launchservices.schemeapproval", approval, APP_ID],
+        ],
+        TIMEOUTS.evidence,
+      ).catch(() => undefined);
     },
     async install(path) {
       app = path;
@@ -98,6 +109,11 @@ export function iosPhone(common: Common): Device {
         await simctl(["install", id(), app]);
       }
     },
+    clipboard: () => simctl(["pbpaste", id()], TIMEOUTS.evidence),
+    async clearClipboard() {
+      await simctl(["pbcopy", id()], TIMEOUTS.evidence, "nothing");
+    },
+    paste: async () => undefined,
     async saveLog(file) {
       await simctlAlways(
         [
