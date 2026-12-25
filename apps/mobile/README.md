@@ -247,7 +247,7 @@ Clerk limits a development instance to 100 users by default. Without `CLERK_E2E_
 
 ### Results
 
-Each run that starts writes `apps/mobile/e2e/output/<platform>-<run>/`, which Git ignores: `report.md`, `results.json`, the logs, and each attempt's screenshots. The report names each flow that passed only after a retry. The logs hold no token or key. The command exits with 0 when every flow passed and its cleanup succeeded, 1 when not, 2 when it refused to start, which writes no report, and 130 when you stopped it. Clerk users that a run without `CLERK_E2E_SECRET_KEY` leaves do not change the exit code. The report and `usersLeft` in `results.json` name them.
+Each run that starts writes `apps/mobile/e2e/output/<platform>-<run>/`, which Git ignores: `report.md`, `results.json`, the logs, and each attempt's screenshots. The report names each flow, and each deletion of a test account, that passed only after a retry. The logs hold no token or key. The command exits with 0 when every flow passed and its cleanup succeeded, 1 when not, 2 when it refused to start, which writes no report, and 130 when you stopped it. Clerk users that a run without `CLERK_E2E_SECRET_KEY` leaves do not change the exit code. The report and `usersLeft` in `results.json` name them.
 
 A pass does not show push delivery, notification buttons, lock-screen behavior, or Face ID. Those need the [device check](#device-check-before-each-store-release) on physical phones.
 
