@@ -29,7 +29,7 @@ appId: sh.kidus.agentdesk
 - extendedWaitUntil: { visible: "Check your email", timeout: 45000 }
 - tapOn: "Verify"
 - extendedWaitUntil: { visible: "Enter the code from the email.", timeout: 15000, label: "sign-in: empty code" }
-- tapOn: "Code.*"
+- runFlow: steps/tap-code.yaml
 - inputText: "424242"
 - extendedWaitUntil: { visible: "Connect your first machine", timeout: 60000, label: "sign-in: new account" }
 - runScript: { file: steps/tell.js, env: { STEP: "signed-up" } }
@@ -90,7 +90,7 @@ appId: sh.kidus.agentdesk
 - extendedWaitUntil: { visible: "Send a new code", timeout: 45000 }
 - tapOn: "Send a new code"
 - extendedWaitUntil: { visible: "Resend code in 0:\\d\\d", timeout: 30000, label: "sign-in: new code" }
-- tapOn: "Code.*"
+- runFlow: steps/tap-code.yaml
 - inputText: "424242"
 - extendedWaitUntil: { visible: "Connect your first machine", timeout: 60000, label: "sign-in: returning account" }
 - runScript: { file: steps/tell.js, env: { STEP: "signed-in" } }
