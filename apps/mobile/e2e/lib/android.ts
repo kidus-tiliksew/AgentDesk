@@ -138,6 +138,7 @@ export function androidPhone(common: Common): Device {
       await adb(["logcat", "-c"]);
     },
     clipboard: async () => null,
+    clearClipboard: async () => undefined,
     async paste() {
       await adb(["shell", "input", "keyevent", "KEYCODE_PASTE"], TIMEOUTS.evidence);
     },

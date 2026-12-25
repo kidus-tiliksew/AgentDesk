@@ -17,7 +17,7 @@ export type SuiteTools = {
   agent: Agent;
   backend: Backend;
   // `reset` leaves the app without data or a saved sign-in.
-  phone: Pick<Device, "reset" | "clipboard" | "paste">;
+  phone: Pick<Device, "reset" | "clipboard" | "clearClipboard" | "paste">;
   // Runs one file of flows/ against the phone. `evidence` names the directory
   // for its screenshots and log.
   tap: (

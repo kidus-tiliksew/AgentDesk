@@ -62,12 +62,6 @@ async function installKey(
   return key;
 }
 
-// The account that an address signs in to.
-export const accountId = internalQuery({
-  args: { email: v.string() },
-  handler: async (ctx, { email }): Promise<Id<"users">> => (await account(ctx, email))._id,
-});
-
 // A sign-in code whose 10 minutes have passed. A pending request belongs to no
 // account, so the machine name, which holds the attempt's id, scopes it.
 export const expireCode = internalMutation({

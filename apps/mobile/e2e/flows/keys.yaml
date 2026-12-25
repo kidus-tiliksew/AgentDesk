@@ -66,6 +66,14 @@ appId: sh.kidus.agentdesk
 - assertVisible: "Copy this key now.*It can't be shown again."
 - tapOn: "Copy"
 - extendedWaitUntil: { visible: "Copied", timeout: 10000 }
+- runScript: { file: steps/tell.js, env: { STEP: "boxes-copied" } }
+# An iPhone gives the name of this text and not the text. The phone's own menu
+# copies what the screen shows. The app's button now reads "Copied".
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - longPressOn: "Install key secret.*|adk_.*"
+      - tapOn: "Copy"
 - copyTextFrom: "Install key secret.*|adk_.*"
 - runScript: { file: steps/tell.js, env: { STEP: "boxes-secret", VALUE: "${maestro.copiedText}" } }
 - tapOn: "Done"

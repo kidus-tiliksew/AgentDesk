@@ -804,6 +804,45 @@ describe("the checks through the gateway", () => {
     expect(other).toHaveBeenCalledTimes(1);
   });
 
+  // `shown` is what Maestro reads from the screen, and `menu` what the phone's own
+  // menu copies from it.
+  async function copyKey(phone: { clipboard: string | null; shown: string; menu?: string }) {
+    let clipboard = phone.clipboard;
+    const hidden: string[] = [];
+    const { steps = {} } = await FLOWS.keys({
+      phone: {
+        clipboard: async () => clipboard,
+        clearClipboard: async () => {
+          clipboard = "nothing";
+        },
+        paste: async () => undefined,
+      },
+      hide: (secret: string) => hidden.push(secret),
+    } as unknown as Parameters<typeof FLOWS.keys>[0]);
+    const step = async (name: string, value = "") =>
+      steps[name]?.(value, new AbortController().signal);
+    await step("boxes-copied");
+    clipboard = phone.menu ?? clipboard;
+    await step("boxes-secret", phone.shown);
+    await step("pasted", phone.clipboard === null ? "Label adk_".concat("a".repeat(43)) : "");
+    return hidden;
+  }
+
+  test("Copy is compared with the key on the screen, not with itself", async () => {
+    const key = `adk_${"a".repeat(43)}`;
+    const other = `adk_${"b".repeat(43)}`;
+    const name = "Install key secret";
+    expect(await copyKey({ clipboard: key, shown: name, menu: key })).toContain(key);
+    await copyKey({ clipboard: null, shown: `${name}, ${key}` });
+    // The button wrote another key than the one that the screen shows.
+    await expect(copyKey({ clipboard: other, shown: name, menu: key })).rejects.toThrow(Mismatch);
+    await expect(copyKey({ clipboard: null, shown: other })).rejects.toThrow(Mismatch);
+    // Nothing came from the screen, so the button's own text does not count.
+    await expect(copyKey({ clipboard: key, shown: name })).rejects.toThrow(
+      "The app did not give the secret of CI boxes",
+    );
+  });
+
   test("only the expected refusal counts as one", async () => {
     const refuse = (status: number, code: string) =>
       Promise.reject(new Refusal("/mcp", status, JSON.stringify({ error: { code } })));
@@ -1043,6 +1082,7 @@ describe("the suite", () => {
       phone: {
         reset: jest.fn(async () => undefined),
         clipboard: async () => null,
+        clearClipboard: async () => undefined,
         paste: async () => undefined,
       },
       hide: () => undefined,
@@ -1140,6 +1180,7 @@ describe("the suite", () => {
       await tap(file, variables, evidence, options);
       if (options?.secrets !== undefined) {
         const { MAESTRO_BRIDGE_URL: url, MAESTRO_BRIDGE_TOKEN: token } = options.secrets;
+        value.backend.setOnline(false);
         await send(`${url}/cancel`, token, "{}");
         throw new Error("Maestro exited with 1");
       }
@@ -1149,7 +1190,7 @@ describe("the suite", () => {
     expect(result.flows[0]?.failures).toEqual(["the decision was still pending"]);
     expect(taps).toHaveLength(2);
     // The app is online again for the cleanup, however the attempt ended.
-    expect(value.backend.setOnline).toHaveBeenLastCalledWith(true);
+    expect(jest.mocked(value.backend.setOnline).mock.calls).toEqual([[true], [false], [true]]);
   });
 
   test("a stopped run cleans up and reports the flows it did not run", async () => {

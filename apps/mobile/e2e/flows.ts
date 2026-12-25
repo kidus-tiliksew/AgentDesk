@@ -26,7 +26,7 @@ export type Attempt = {
   agent: Agent;
   // The private deployment: its fixtures, and the app's connection to it.
   backend: Backend;
-  phone: Pick<Device, "clipboard" | "paste">;
+  phone: Pick<Device, "clipboard" | "clearClipboard" | "paste">;
   // The attempt's own address, which names its account.
   email: string;
   // A name no other attempt uses, for this attempt's machine.
@@ -389,29 +389,20 @@ export const FLOWS: Record<FlowName, Flow> = {
     };
   },
 
-  signin: async ({ backend, email }) => {
-    let original: unknown = null;
-    const step =
-      (work: () => Promise<void> | void): Step =>
-      async () =>
-        work();
+  // The person connects a machine before they sign out. Its name belongs to this
+  // attempt alone, so the phone can list it only in the same account. A look at
+  // the stored account by its address would say nothing about the phone's session.
+  signin: async (context) => {
+    const { variables, work } = await pairedAgent(context);
+    const { backend } = context;
     return {
-      variables: {},
-      work: ({ appDone }) => appDone,
+      variables,
+      work,
       steps: {
-        "signed-up": step(async () => {
-          original = await backend.call("accountId", { email });
-        }),
-        offline: step(() => backend.setOnline(false)),
-        online: step(() => backend.setOnline(true)),
-        "signed-in": step(async () => {
-          const now = await backend.call("accountId", { email });
-          if (now !== original) {
-            throw new Mismatch(`The person returned to account ${now}, not ${original}`);
-          }
-        }),
-        "offline-again": step(() => backend.setOnline(false)),
-        "online-again": step(() => backend.setOnline(true)),
+        offline: async () => backend.setOnline(false),
+        online: async () => backend.setOnline(true),
+        "offline-again": async () => backend.setOnline(false),
+        "online-again": async () => backend.setOnline(true),
       },
     };
   },
@@ -944,19 +935,26 @@ export const FLOWS: Record<FlowName, Flow> = {
       await expectWorking(name);
     };
     const toolOf = (name: string) => (connected(name)[0] as { tool: Tool }).tool;
-    // The secret as the screen or the clipboard holds it. The screen's text can
-    // carry the element's name, and Android gives nobody the clipboard.
+    const findSecret = (text: string | null) => {
+      const secret = /adk_[A-Za-z0-9_-]{43}/.exec(text ?? "")?.[0];
+      if (secret !== undefined) {
+        hide(secret);
+      }
+      return secret;
+    };
+    // The secret as the screen gives it to Maestro. On an iPhone the element's
+    // name can hide its text there, so the clipboard holds the secret instead.
     const keep =
       (label: string): Step =>
       async (shown) => {
-        const text = (await phone.clipboard()) ?? shown;
-        const secret = /adk_[A-Za-z0-9_-]{43}/.exec(text)?.[0];
+        const secret = findSecret(shown) ?? findSecret(await phone.clipboard());
         if (secret === undefined) {
           throw new Error(`The app did not give the secret of ${label}`);
         }
-        hide(secret);
         secrets[label] = secret;
       };
+    // What the Copy button wrote, or null where nobody can read the clipboard.
+    let copied: string | null = null;
     const secretShown: Step = async () => showsSecret(true);
     const secretGone: Step = async () => showsSecret(false);
     return {
@@ -964,12 +962,21 @@ export const FLOWS: Record<FlowName, Flow> = {
       work: ({ appDone }) => appDone,
       steps: {
         "before-boxes-secret": secretShown,
+        // The clipboard is empty after this. So what "boxes-secret" finds there
+        // comes from the text on the screen, which the person then copies with
+        // the phone's own menu, and not from the button.
+        "boxes-copied": async () => {
+          copied = await phone.clipboard();
+          if (copied !== null) {
+            findSecret(copied);
+            await phone.clearClipboard();
+          }
+        },
         "boxes-secret": keep("CI boxes"),
         paste: async () => phone.paste(),
         // Where the clipboard cannot be read, the person pastes it.
         pasted: async (text) => {
-          const copied = (await phone.clipboard()) ?? text;
-          if (!copied.includes(secrets["CI boxes"] ?? "never kept")) {
+          if (!(copied ?? text).includes(secrets["CI boxes"] ?? "never kept")) {
             throw new Mismatch("Copy put something other than the shown key on the clipboard");
           }
         },

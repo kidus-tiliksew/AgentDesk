@@ -59,8 +59,8 @@ export function iosPhone(common: Common): Device {
     }
     return udid;
   };
-  const simctl = (args: string[], timeoutMs = TIMEOUTS.deviceCommand) =>
-    run("xcrun", ["simctl", ...args], { env, log, redactor, timeoutMs, signal });
+  const simctl = (args: string[], timeoutMs = TIMEOUTS.deviceCommand, input?: string) =>
+    run("xcrun", ["simctl", ...args], { env, log, redactor, timeoutMs, signal, input });
   // Cleanup runs after a stopped run too, so the run's signal does not stop it.
   const simctlAlways = (args: string[], timeoutMs = TIMEOUTS.evidence, file = log) =>
     run("xcrun", ["simctl", ...args], { env, log: file, redactor, timeoutMs });
@@ -110,6 +110,9 @@ export function iosPhone(common: Common): Device {
       }
     },
     clipboard: () => simctl(["pbpaste", id()], TIMEOUTS.evidence),
+    async clearClipboard() {
+      await simctl(["pbcopy", id()], TIMEOUTS.evidence, "nothing");
+    },
     paste: async () => undefined,
     async saveLog(file) {
       await simctlAlways(
