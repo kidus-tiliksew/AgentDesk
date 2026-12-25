@@ -3,10 +3,7 @@
 # The runner's cleanup then deletes the account.
 appId: sh.kidus.agentdesk
 ---
-- launchApp:
-    stopApp: true
-    permissions: { all: unset }
-- extendedWaitUntil: { visible: "Email address.*|you@example.com", timeout: 300000 }
+- runFlow: { file: steps/open-app.yaml, env: { SHOWS: "Email address.*|you@example.com" } }
 - runFlow: { file: steps/privacy-policy.yaml, label: "sign-in: privacy policy" }
 
 - tapOn: "Continue"
