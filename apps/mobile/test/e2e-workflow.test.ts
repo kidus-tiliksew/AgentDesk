@@ -14,7 +14,7 @@ const WORKFLOW = resolve(__dirname, "../../../.github/workflows/mobile-simulator
 // by its indentation, because the app has no YAML parser.
 function job(name: string): string {
   const after = readFileSync(WORKFLOW, "utf8").split(`\n  ${name}:\n`)[1] ?? "";
-  return after.split(/\n {2}\w+:\n/)[0];
+  return after.split(/\n {2}\w+:\n/)[0] ?? "";
 }
 
 function script(jobText: string, step: string): string {
