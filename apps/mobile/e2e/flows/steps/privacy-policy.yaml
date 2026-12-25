@@ -3,7 +3,8 @@
 appId: sh.kidus.agentdesk
 ---
 - tapOn: "Privacy Policy"
-- extendedWaitUntil: { visible: ".*agentdesk\\.kidus\\.sh.*", timeout: 60000 }
+# The first start of Safari on a hosted Mac took up to a minute.
+- extendedWaitUntil: { visible: ".*agentdesk\\.kidus\\.sh.*", timeout: 120000 }
 # The page's own heading. The app writes its link with a capital P.
 - extendedWaitUntil: { visible: "Privacy policy", timeout: 60000 }
 - takeScreenshot: privacy-policy

@@ -18,6 +18,12 @@ export function maestroEnv(env: Env): Env {
   };
 }
 
+// What Maestro prints when its driver on the phone has died or the phone does not
+// answer (maestro.DeviceUnreachableException, ios.IOSDeviceErrors$Unreachable,
+// and the timeouts of a driver's start). A check that fails prints none of it.
+export const LOST_PHONE =
+  /DeviceUnreachableException|Errors?\$Unreachable|[Dd]evice (became )?unreachable (while|during)|Transport unreachable|DriverTimeout|driver not ready in time|driver did not start up in time/;
+
 export type MaestroOptions = Pick<RunOptions, "redactor" | "signal"> & {
   env: Env;
   device: string;
@@ -74,6 +80,7 @@ export async function runMaestro(options: MaestroOptions): Promise<void> {
         redactor,
         signal: options.signal,
         timeoutMs: TIMEOUTS.flow,
+        lost: { pattern: LOST_PHONE, quietMs: TIMEOUTS.lostPhone },
       },
     );
   } finally {

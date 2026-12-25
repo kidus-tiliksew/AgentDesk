@@ -5,6 +5,7 @@ import { type Bridge, openBridge } from "./bridge.ts";
 import type { ClerkUsers } from "./clerk.ts";
 import { MAX_ATTEMPTS } from "./config.ts";
 import type { Device } from "./device.ts";
+import { Lost } from "./exec.ts";
 import type { FlowName } from "./options.ts";
 import type { FlowResult } from "./report.ts";
 
@@ -42,6 +43,7 @@ export type SuiteTools = {
 
 export type SuiteResult = {
   flows: FlowResult[];
+  cleanupRetries: string[];
   cleanupFailures: string[];
   usersLeft: string[];
 };
@@ -55,7 +57,12 @@ export function notRun(flows: FlowName[], why: string): FlowResult[] {
 }
 
 export async function runSuite(names: FlowName[], tools: SuiteTools): Promise<SuiteResult> {
-  const result: SuiteResult = { flows: [], cleanupFailures: [], usersLeft: [] };
+  const result: SuiteResult = {
+    flows: [],
+    cleanupRetries: [],
+    cleanupFailures: [],
+    usersLeft: [],
+  };
   for (const flow of names) {
     if (tools.signal.aborted) {
       result.flows.push(...notRun([flow], "The run was stopped."));
@@ -167,7 +174,9 @@ async function attempt(flow: FlowName, id: string, tools: SuiteTools): Promise<u
 }
 
 // Deletes the attempt's account in the app, and checks Clerk when the key is
-// there. It runs after a stopped run too, so it takes no signal.
+// there. It runs after a stopped run too, so it takes no signal. A flow gets a
+// second attempt after any failure of the app's half. A cleanup gets one only
+// when Maestro lost the phone, because every other failure is the app's answer.
 async function cleanUp(id: string, ok: boolean, tools: SuiteTools, result: SuiteResult) {
   const { clerk } = tools;
   const email = address(id);
@@ -188,10 +197,29 @@ async function cleanUp(id: string, ok: boolean, tools: SuiteTools, result: Suite
       failed(message(error));
     }
   }
+  const deleteAccount = (signedUp: boolean, evidence: string) =>
+    tools.tap("steps/delete-account.yaml", { SIGNED_UP: signedUp ? "yes" : "no" }, evidence);
   try {
-    await tools.tap("steps/delete-account.yaml", { SIGNED_UP: ok ? "yes" : "no" }, `${id}-cleanup`);
+    await deleteAccount(ok, `${id}-cleanup`);
   } catch (error) {
-    failed(message(error));
+    let retried = false;
+    if (error instanceof Lost) {
+      tools.say(`cleanup of ${email} lost the phone, and runs again`);
+      // The phone can be lost after the deletion, and then only sign-in shows. A
+      // known Clerk user still has to be gone below, so that proves the deletion.
+      retried = await deleteAccount(ok && user === null, `${id}-cleanup-2`).then(
+        () => true,
+        (again) => {
+          failed(message(again));
+          return false;
+        },
+      );
+    }
+    if (retried) {
+      result.cleanupRetries.push(`${email}: ${message(error)}`);
+    } else {
+      failed(message(error));
+    }
   }
   if (clerk === null) {
     result.usersLeft.push(email);

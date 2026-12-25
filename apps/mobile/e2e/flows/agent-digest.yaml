@@ -16,7 +16,8 @@ appId: sh.kidus.agentdesk
 - assertVisible: { text: "2 pending decisions", label: "agent: status" }
 - assertVisible: "https://agentdesk.kidus.sh/"
 - tapOn: "Open https://agentdesk.kidus.sh/"
-- extendedWaitUntil: { notVisible: "Release agent . acme/release", timeout: 30000, label: "agent: open link" }
+# The first start of Safari on a hosted Mac takes up to half a minute and more.
+- extendedWaitUntil: { notVisible: "Release agent . acme/release", timeout: 120000, label: "agent: open link" }
 - takeScreenshot: agent-link
 - launchApp: { stopApp: false }
 - extendedWaitUntil: { visible: "Release agent . acme/release", timeout: 30000 }

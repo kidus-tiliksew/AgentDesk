@@ -32,9 +32,9 @@ import { type Bridge, openBridge } from "../e2e/lib/bridge";
 import { buildApp, buildEnv, buildKey, checkBundle } from "../e2e/lib/build";
 import { clerkUsers } from "../e2e/lib/clerk";
 import { CLERK_PUBLISHABLE_KEY } from "../e2e/lib/config";
-import { baseEnv, run, start } from "../e2e/lib/exec";
+import { baseEnv, Lost, run, start } from "../e2e/lib/exec";
 import { findDevices, findRuntime, iosPhone } from "../e2e/lib/ios";
-import { runMaestro } from "../e2e/lib/maestro";
+import { LOST_PHONE, runMaestro } from "../e2e/lib/maestro";
 import {
   clerkIssuer,
   clerkSecretKey,
@@ -509,6 +509,57 @@ describe("processes and logs", () => {
     for (const text of [error, readFileSync(options.log, "utf8")]) {
       expect(text).toContain("[redacted]");
       expect(text).not.toMatch(/generated-service-secret|adc_|sk_test_/);
+    }
+  });
+});
+
+describe("a command that lost the phone", () => {
+  const shell = (script: string, quietMs = 300) =>
+    run("sh", ["-c", script], {
+      ...common(),
+      env: baseEnv(),
+      timeoutMs: 20_000,
+      lost: { pattern: LOST_PHONE, quietMs },
+    });
+  const LINE = "Device became unreachable while processing terminateApp";
+
+  test("is stopped once it hangs, long before its time limit", async () => {
+    const started = Date.now();
+    const error = await shell(`echo "${LINE}" >&2; echo "  at a trace"; sleep 30`).catch((e) => e);
+    expect(error).toBeInstanceOf(Lost);
+    expect(error.message).toContain(`hung and was stopped after: ${LINE}`);
+    expect(Date.now() - started).toBeLessThan(10_000);
+  });
+
+  test("is lost too when it ends by itself, and may still recover", async () => {
+    const ended = shell(`echo "${LINE}"; exit 1`);
+    await expect(ended).rejects.toBeInstanceOf(Lost);
+    await expect(ended).rejects.toThrow("exited with 1 after:");
+    await expect(
+      shell(`echo "${LINE}"; for i in 1 2 3 4 5 6; do sleep 0.1; echo "$i"; done`, 1500),
+    ).resolves.toContain("6");
+    const other = shell("echo 'Assertion is false: \"Settings\" is visible'; exit 1");
+    await expect(other).rejects.toThrow("exited with 1");
+    await expect(other).rejects.not.toBeInstanceOf(Lost);
+  });
+
+  test("is known by what Maestro prints", () => {
+    for (const line of [
+      'Exception in thread "main" ios.IOSDeviceErrors$Unreachable: Device became unreachable while processing terminateApp',
+      "Caused by: maestro.utils.network.XCUITestServerError$Unreachable: Transport unreachable while processing tap",
+      "maestro.DeviceUnreachableException: Device became unreachable during terminateApp",
+      "iOS driver not ready in time, consider increasing timeout",
+      "Maestro Android driver did not start up in time on emulator [ emulator-5554 ]",
+    ]) {
+      expect(line).toMatch(LOST_PHONE);
+    }
+    for (const line of [
+      'Assertion is false: "Delete Account" is visible',
+      'Tap on "Try Again"... FAILED',
+      'No visible element found: "Account"',
+      "account: failed deletion... COMPLETED",
+    ]) {
+      expect(line).not.toMatch(LOST_PHONE);
     }
   });
 });
@@ -1217,6 +1268,57 @@ describe("the suite", () => {
     expect(passed(report(result))).toBe(false);
   });
 
+  // Maestro lost the phone in the first try of the cleanup.
+  const lost = () => new Lost("maestro hung after: Device became unreachable");
+
+  test("a cleanup that lost the phone runs once more, and the report names it", async () => {
+    const { value, taps } = tools({ "steps/delete-account.yaml": [lost()] });
+    const result = await runSuite(["signup"], value);
+    expect(taps).toEqual([
+      "r1-signup-1 signup.yaml",
+      "r1-signup-1-cleanup steps/delete-account.yaml yes",
+      "r1-signup-1-cleanup-2 steps/delete-account.yaml yes",
+    ]);
+    expect(result.cleanupFailures).toEqual([]);
+    expect(passed(report(result))).toBe(true);
+    expect(describeReport(report(result))).toMatch(
+      /## Cleanups that passed only after a retry.*e2e-r1-signup-1\+clerk_test@example\.com: .*became unreachable/s,
+    );
+    const clean = await runSuite(["signup"], tools({}).value);
+    expect(describeReport(report(clean))).not.toContain("only after a retry");
+  });
+
+  test("a cleanup that the app refuses, or that loses the phone twice, fails the run", async () => {
+    const refused = tools({ "steps/delete-account.yaml": [new Error("no Account row")] });
+    const first = await runSuite(["signup"], refused.value);
+    expect(refused.taps).toHaveLength(2);
+    expect(first).toMatchObject({ cleanupRetries: [] });
+    expect(passed(report(first))).toBe(false);
+    for (const again of [lost(), new Error("no Account row")]) {
+      const { value, taps } = tools({ "steps/delete-account.yaml": [lost(), again] });
+      const result = await runSuite(["signup"], value);
+      expect(taps).toHaveLength(3);
+      expect(result.cleanupRetries).toEqual([]);
+      expect(result.cleanupFailures).toHaveLength(2);
+      expect(passed(report(result))).toBe(false);
+    }
+  });
+
+  test("a repeated cleanup may find the account gone only if Clerk then proves it", async () => {
+    const clerk = (gone: boolean) => ({
+      find: async () => "u1",
+      gone: async () => gone,
+      remove: jest.fn(async () => undefined),
+    });
+    const lose = () => ({ "steps/delete-account.yaml": [lost()] });
+    const good = tools(lose(), { clerk: clerk(true) });
+    expect(passed(report(await runSuite(["signup"], good.value)))).toBe(true);
+    expect(good.taps.at(-1)).toBe("r1-signup-1-cleanup-2 steps/delete-account.yaml no");
+    const still = await runSuite(["signup"], tools(lose(), { clerk: clerk(false) }).value);
+    expect(still.cleanupFailures).toEqual([expect.stringContaining("did not delete")]);
+    expect(passed(report(still))).toBe(false);
+  });
+
   test("with the Clerk key, the user must have existed and must be gone", async () => {
     const clerk = (user: string | null, gone: boolean) => ({
       find: async () => user,
@@ -1249,7 +1351,7 @@ describe("the suite", () => {
   });
 
   test("no flows, or a flow that did not run, is not a pass", () => {
-    const empty = report({ flows: [], cleanupFailures: [], usersLeft: [] });
+    const empty = report({ flows: [], cleanupRetries: [], cleanupFailures: [], usersLeft: [] });
     expect(passed(empty)).toBe(false);
     const flows = [{ flow: "pair" as const, status: "not run" as const, seconds: 0, failures: [] }];
     expect(passed({ ...empty, flows })).toBe(false);

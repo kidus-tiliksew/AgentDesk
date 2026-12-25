@@ -25,7 +25,15 @@ export type RunOptions = Common & {
   // Stops the process early, for example on Ctrl-C.
   signal?: AbortSignal;
   input?: string;
+  // Output that means that the command has lost what it works on. Such a command
+  // can hang, so it is stopped once it has then said nothing for `quietMs`. Its
+  // failure is a `Lost`.
+  lost?: { pattern: RegExp; quietMs: number };
 };
+
+// The command failed because it lost what it works on, and not because of an
+// answer that it got.
+export class Lost extends Error {}
 
 const TAIL_LINES = 25;
 
@@ -110,7 +118,13 @@ function logLines(options: Common, onLine: (line: string) => void) {
   };
 }
 
-function open(command: string, args: string[], options: Common, input: boolean) {
+function open(
+  command: string,
+  args: string[],
+  options: Common,
+  input: boolean,
+  onLine: (line: string) => void = () => undefined,
+) {
   const tail: string[] = [];
   writeLog(options.log, `$ ${options.redactor.clean([basename(command), ...args].join(" "))}`);
   const child = spawn(command, args, {
@@ -126,6 +140,7 @@ function open(command: string, args: string[], options: Common, input: boolean) 
       if (tail.length > TAIL_LINES) {
         tail.shift();
       }
+      onLine(line);
     });
     stream?.setEncoding("utf8");
     stream?.on("data", (chunk: string) => {
@@ -146,9 +161,18 @@ export function run(command: string, args: string[], options: RunOptions): Promi
   if (options.signal?.aborted) {
     return Promise.reject(new Error(`${name} did not start: the run was stopped`));
   }
-  const { child, tail, stdout } = open(command, args, options, options.input !== undefined);
+  let onLine = (_line: string) => {};
+  const { child, tail, stdout } = open(
+    command,
+    args,
+    options,
+    options.input !== undefined,
+    (line) => onLine(line),
+  );
   return new Promise((settle, fail) => {
     let stopped: string | null = null;
+    let lost: string | null = null;
+    let quiet: NodeJS.Timeout | undefined;
     const stop = (why: string) => {
       stopped ??= why;
       signalGroup(child, "SIGTERM");
@@ -158,10 +182,19 @@ export function run(command: string, args: string[], options: RunOptions): Promi
       () => stop(`took longer than ${Math.round(options.timeoutMs / 1000)} s`),
       options.timeoutMs,
     );
+    onLine = (line) => {
+      if (options.lost === undefined || (lost === null && !options.lost.pattern.test(line))) {
+        return;
+      }
+      lost ??= line.trim();
+      clearTimeout(quiet);
+      quiet = setTimeout(() => stop("hung and was stopped"), options.lost.quietMs);
+    };
     const onAbort = () => stop("was stopped");
     options.signal?.addEventListener("abort", onAbort, { once: true });
     const finish = () => {
       clearTimeout(timer);
+      clearTimeout(quiet);
       options.signal?.removeEventListener("abort", onAbort);
     };
     child.on("error", (error) => {
@@ -174,7 +207,11 @@ export function run(command: string, args: string[], options: RunOptions): Promi
         settle(stdout());
       } else {
         const how = stopped ?? (code === null ? `was killed by ${killed}` : `exited with ${code}`);
-        fail(new Error([`${name} ${how}`, ...tail].join("\n")));
+        fail(
+          lost === null
+            ? new Error([`${name} ${how}`, ...tail].join("\n"))
+            : new Lost([`${name} ${how} after: ${lost}`, ...tail].join("\n")),
+        );
       }
     });
     // A child that a finished command left behind holds its output open.

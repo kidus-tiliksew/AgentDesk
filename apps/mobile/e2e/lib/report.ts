@@ -23,6 +23,8 @@ export type Report = {
   // How long each part of the setup took.
   setup: { step: string; seconds: number }[];
   flows: FlowResult[];
+  // Why the first try of each cleanup failed that passed only after a retry.
+  cleanupRetries: string[];
   // Test accounts or processes that the run could not remove.
   cleanupFailures: string[];
   // Test users still in the Clerk development instance.
@@ -52,6 +54,14 @@ export function describe(report: Report): string {
     ...report.flows.flatMap(({ flow, failures }) =>
       failures.flatMap((failure) => ["", `## ${flow}`, "", ...block(failure)]),
     ),
+    ...(report.cleanupRetries.length === 0
+      ? []
+      : [
+          "",
+          "## Cleanups that passed only after a retry",
+          "",
+          ...report.cleanupRetries.flatMap(block),
+        ]),
     ...(report.cleanupFailures.length === 0
       ? []
       : ["", "## Cleanup failures", "", ...report.cleanupFailures.flatMap(block)]),

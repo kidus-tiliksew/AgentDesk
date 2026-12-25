@@ -49,6 +49,8 @@ export const TIMEOUTS = {
   deviceCommand: 5 * MINUTE,
   // The longest flows took nine minutes on a slow Mac.
   flow: 15 * MINUTE,
+  // How long Maestro may be silent after it has lost the phone. It can hang then.
+  lostPhone: MINUTE,
   // One act of the agent's half that a flow file waits for.
   step: 90_000,
   // How long the agent waits for an answer after the app has sent the last one.

@@ -61,6 +61,7 @@ async function main(options: Options): Promise<number> {
     seconds: 0,
     setup: [],
     flows: [],
+    cleanupRetries: [],
     cleanupFailures: [],
     usersLeft: [],
   };
