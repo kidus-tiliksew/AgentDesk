@@ -49,6 +49,11 @@ function CaughtUp() {
 
 // With no connected machine, nothing can ever reach the inbox, so the empty
 // inbox explains how to connect one instead.
+//
+// This push can be what first opens the Settings tab. That tab has no stack
+// until then (useTabVisited), and a new stack holds only the pushed screen, so
+// `withAnchor` puts the Settings list under it for back to reach. In a Settings
+// tab that is already open, the push adds only the code screen.
 function FirstMachine() {
   const router = useRouter();
   return (
@@ -57,7 +62,10 @@ function FirstMachine() {
       title="Connect your first machine"
       body="Run the AgentDesk installer on the computer where your agents run. It shows a code you approve here."
     >
-      <Button label="Enter installer code" onPress={() => router.push("/settings/add-machine")} />
+      <Button
+        label="Enter installer code"
+        onPress={() => router.push("/settings/add-machine", { withAnchor: true })}
+      />
     </EmptyState>
   );
 }

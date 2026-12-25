@@ -94,6 +94,9 @@ export function PushIntro({
           text sizes still reach both buttons. */}
       <View accessibilityViewIsModal style={styles.screen}>
         <ScrollView
+          // A keyboard can still be open when this appears; the first tap must
+          // reach the buttons.
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={[
             styles.content,
             {

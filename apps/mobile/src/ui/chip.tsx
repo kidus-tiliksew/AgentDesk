@@ -63,12 +63,14 @@ export function Chip({
   );
 }
 
-// A horizontally scrolling row of chips.
+// A horizontally scrolling row of chips. "handled" lets a chip take the first
+// tap while a keyboard is open; without it, the row only closes the keyboard.
 export function ChipRow({ children }: { children: ReactNode }) {
   const styles = useStyles();
   return (
     <ScrollView
       horizontal
+      keyboardShouldPersistTaps="handled"
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={[styles.row, { paddingVertical: chipSlop() }]}
     >

@@ -1,5 +1,6 @@
 import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
+import { router } from "expo-router";
 import { act, fireEvent, screen, waitFor, within } from "expo-router/testing-library";
 import { AccessibilityInfo, AppState, type AppStateStatus, StyleSheet } from "react-native";
 import { haptic } from "../src/haptics";
@@ -7,7 +8,7 @@ import { HOLD_MS } from "../src/inbox-undo";
 import { themes } from "../src/theme";
 import { agent, decision } from "./data";
 import { answerDecision, loading, queryCalls, setQuery, signInAs } from "./fakes";
-import { findInbox, queryLargeTitle, renderApp } from "./render";
+import { findInbox, findLargeTitle, pressTab, queryLargeTitle, renderApp } from "./render";
 
 const listPending = "decisions/app:listPending";
 const liveAgents = "agents/app:liveAgents";
@@ -57,6 +58,14 @@ function agentNames() {
   return screen
     .queryAllByRole("button", { name: /^Agent: / })
     .map((card) => card.props.accessibilityLabel);
+}
+
+async function expectSettingsList() {
+  expect(await findLargeTitle("Settings")).toBeOnTheScreen();
+  expect(screen).toHavePathname("/settings");
+  for (const name of ["Notifications", "Rules", "Connections", "Add machine", "Account"]) {
+    expect(screen.getByRole("button", { name })).toBeOnTheScreen();
+  }
 }
 
 async function openInbox() {
@@ -409,6 +418,15 @@ describe("empty inbox", () => {
 
     expect(await screen.findByLabelText("Installer code")).toBeOnTheScreen();
     expect(screen).toHavePathname("/settings/add-machine");
+
+    // The Settings tab was never opened before, and back still reaches its list.
+    act(() => router.back());
+    await expectSettingsList();
+
+    pressTab("Inbox");
+    expect(await findInbox()).toBeOnTheScreen();
+    pressTab("Settings");
+    await expectSettingsList();
   });
 
   test("keeps the spinner while it reads the connections, not a blank screen", async () => {
