@@ -2,9 +2,13 @@ name: Mobile simulators
 
 # The mobile app's simulator suite (component-repository §Simulator tests;
 # component-mobile-app §Simulator suite). It is too slow for every change, so it
-# never runs for a pull request or a push to main.
+# never runs for a pull request or a push to main. A release does not start it.
 on:
   workflow_dispatch:
+  # GitHub runs a schedule on the default branch, which is main. It delays runs
+  # at the start of an hour, so this one starts at another minute.
+  schedule:
+    - cron: "17 4 * * 1"
 
 permissions:
   contents: read
@@ -18,6 +22,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 320
     steps:
+      # Nobody watches a weekly run, so without the key it would leave test users
+      # in Clerk week after week. A person who starts a run can accept that.
+      # apps/mobile/test/e2e-workflow.test.ts runs this script.
+      - name: Check the Clerk key
+        shell: bash
+        run: &clerk_key |
+          # The suite trims Unicode blanks too, and Bash knows different blanks in
+          # each locale. In this one, only visible ASCII counts, and every key has it.
+          LC_ALL=C
+          if [[ "$GITHUB_EVENT_NAME" == schedule && "${CLERK_E2E_SECRET_KEY:-}" != *[[:graph:]]* ]]; then
+            echo "::error::The repository secret CLERK_E2E_SECRET_KEY is not set, or it holds no key. A weekly run needs it to delete its test users."
+            exit 1
+          fi
+        env:
+          CLERK_E2E_SECRET_KEY: ${{ secrets.CLERK_E2E_SECRET_KEY }}
+
       - name: Check out repository
         uses: actions/checkout@v7
 
@@ -89,6 +109,12 @@ jobs:
       E2E_XCODE: "27.2"
       E2E_IOS_RUNTIME: "27.2"
     steps:
+      - name: Check the Clerk key
+        shell: bash
+        run: *clerk_key
+        env:
+          CLERK_E2E_SECRET_KEY: ${{ secrets.CLERK_E2E_SECRET_KEY }}
+
       - name: Check out repository
         uses: actions/checkout@v7
 

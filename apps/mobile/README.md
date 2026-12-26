@@ -145,6 +145,40 @@ At module scope, before Router and independently of category registration, JS at
 
 Live, launch and mirrored copies join one in-flight owner through settlement. The registry bounds completed history to 64 without evicting active work. The original Clerk singleton, account/session checks, action-scoped HTTP client, mutation, dismissal and local outcomes remain. Mirror adoption reads the original window by id and never creates one; a missing window is conservatively expired. Expiry before send permits no mutation and at most one generic failure while JS runs. An already sent mutation is neither retried nor rolled back. Denied background time retains the existing unprotected behavior. Suspension, process death, capacity overflow and the pre-JavaScript native stall can still prevent an answer.
 
+### Simulator run before each store build
+
+Before you build for a store, you need a run of the **Mobile simulators** workflow that passed on both platforms at the exact commit to build. A weekly run or a run on demand counts ([when it runs](#when-the-workflow-runs)). A cancelled run, or a run in which only one platform passed, does not count.
+
+1. In the clean checkout that you will build, print the commit. `git status --short` must print nothing.
+
+   ```sh
+   git status --short
+   git rev-parse HEAD
+   ```
+
+2. Look for a run of that commit.
+
+   ```sh
+   gh run list --workflow mobile-simulators.yml --commit "$(git rev-parse HEAD)"
+   ```
+
+3. If no run of that commit passed, start one on a pushed branch or tag that points to the commit. A run takes more than two hours. Then do step 2 again to get its ID.
+
+   ```sh
+   gh workflow run mobile-simulators.yml --ref <branch-or-tag>
+   ```
+
+4. Show the result and the commit of the run.
+
+   ```sh
+   gh run view <run-id> --json headSha,conclusion,jobs,url \
+     --jq '.url, .headSha, .conclusion, (.jobs[] | "\(.name): \(.conclusion)")'
+   ```
+
+   `headSha` must equal the commit from step 1. The run, `android`, and `ios` must each say `success`. The name of a branch is not enough, because the branch can move after the run starts.
+
+This run does not replace the device check below.
+
 ### Device check before each store release
 
 Jest covers the JavaScript with fakes and cannot show native timing. An emulator, a simulator, and the Jest suite do not replace these checks. Before each store release, the operator checks the following on one physical iPhone and one Android phone, on a development or release build with EAS push credentials. On the iPhone, check the presses with the app not running (step 2) on a Release build, such as a `production` EAS build or `npx expo run:ios --configuration Release --device`, because a Debug development build does not answer them (the **iOS** item above).
@@ -187,6 +221,17 @@ Android offers no unlock requirement for a notification action. Android fixes a 
 
 The simulator suite taps through a Release build of the app on an Android emulator or an iOS simulator (`component-mobile-app` §Simulator suite). A script plays the coding agent through the gateway at the same time. No pull request check runs it.
 
+### When the workflow runs
+
+On GitHub, the **Mobile simulators** workflow (`.github/workflows/mobile-simulators.yml`) runs every flow on both platforms. It starts in two ways:
+
+- **Once a week**, on Monday at 04:17 UTC, on `main`. GitHub can start it later than that. The run needs the repository secret `CLERK_E2E_SECRET_KEY`. Without it, both jobs fail before they build, and the error names the secret.
+- **On demand**, for the branch or tag that you choose: `gh workflow run mobile-simulators.yml --ref <branch-or-tag>`. Without the secret, the run continues, and its report names each test user that it leaves in Clerk.
+
+A pull request, a push to `main`, or a release tag never starts it, and a release does not wait for it. A weekly run can therefore find a fault that a release already contains. A store build does need a passed run, as [Simulator run before each store build](#simulator-run-before-each-store-build) describes.
+
+### Run it yourself
+
 From the repository root:
 
 ```sh
@@ -216,7 +261,7 @@ apps/mobile/e2e/run ios answers
 
 `e2e/coverage.ts` lists every route file and action with the check that covers it, or the reason that a simulator cannot. A Jest test fails when a route file or a check is missing from it. When you add or change an action, change its row and its flow too.
 
-Each flow signs up its own account and needs no other flow. On GitHub, run the **Mobile simulators** workflow by hand for a branch or tag. It runs every flow on both platforms.
+Each flow signs up its own account and needs no other flow.
 
 ### What it needs
 
@@ -228,7 +273,7 @@ The command checks all of this first, and names everything that is missing.
 
 | Variable | Use |
 | --- | --- |
-| `CLERK_E2E_SECRET_KEY` | Optional. The `sk_test_` key of the Clerk development instance. With it, the private backend deletes each test user from Clerk, and the run checks that the user is gone. |
+| `CLERK_E2E_SECRET_KEY` | Optional, except in the weekly run. The `sk_test_` key of the Clerk development instance. With it, the private backend deletes each test user from Clerk, and the run checks that the user is gone. |
 | `CLERK_E2E_PUBLISHABLE_KEY` | Optional. Another Clerk development instance, set up as in section 2 and in test mode. |
 | `E2E_XCODE` | Optional. The exact version of the Xcode that you selected, `27.0` or later, for example `27.3`. |
 | `E2E_IOS_RUNTIME` | Optional. The exact version of another installed iOS runtime, for example `27.0`. |
