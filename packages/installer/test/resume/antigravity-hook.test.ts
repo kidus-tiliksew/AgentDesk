@@ -72,16 +72,13 @@ function claimed(sandbox: ReturnType<typeof installSandbox>, id: string): boolea
 
 /**
  * Lets the hook read its real transcript while the fake clock stands still,
- * until it has opened `requests` waits, then drives the clock with `pump`.
- * Returns the hook's status and the clock time when it returned, counted
- * from the hook's start.
+ * until it has opened `requests` waits or returned without them.
  */
-async function afterScan(
+async function scanned(
   h: ReturnType<typeof resumeContext>,
   run: Promise<number>,
   requests: number,
-  options: { stepMs?: number } = {},
-): Promise<{ value: number; elapsed: number }> {
+): Promise<void> {
   let done = false;
   run.then(
     () => {
@@ -97,6 +94,20 @@ async function afterScan(
     await new Promise((resolve) => setImmediate(resolve));
   }
   expect(h.clock.now).toBe(0);
+}
+
+/**
+ * Waits for the hook's scan with `scanned`, then drives the clock with
+ * `pump`. Returns the hook's status and the clock time when it returned,
+ * counted from the hook's start.
+ */
+async function afterScan(
+  h: ReturnType<typeof resumeContext>,
+  run: Promise<number>,
+  requests: number,
+  options: { stepMs?: number } = {},
+): Promise<{ value: number; elapsed: number }> {
+  await scanned(h, run, requests);
   const { value } = await pump(h.clock, run, options);
   return { value, elapsed: h.clock.now };
 }
@@ -610,9 +621,21 @@ describe("agentdesk hook stop --harness antigravity", () => {
       h.waits.script("dec_phone1", ["pending", { decision: decision("dec_phone1", {}) }]);
       h.waits.script("dec_phone2", ["hang"]);
     }
+    const runA = runAntigravityStop(a.ctx, fakeAdapters(stopInput()));
+    const runB = runAntigravityStop(b.ctx, fakeAdapters(stopInput()));
+    // Each hook reads the transcript in real time and skips decisions already
+    // claimed. A claim needs a settlement, and the first answer settles only
+    // once a clock moves, so both clocks stand still until both hooks wait.
+    await Promise.all([scanned(a, runA, 2), scanned(b, runB, 2)]);
+    for (const h of [a, b]) {
+      expect(h.waits.waitRequests("dec_phone1")).toHaveLength(1);
+      expect(h.waits.waitRequests("dec_phone2")).toHaveLength(1);
+    }
+    expect(claimed(sandbox, "dec_phone1")).toBe(false);
+    expect(claimed(sandbox, "dec_phone2")).toBe(false);
     await Promise.all([
-      afterScan(a, runAntigravityStop(a.ctx, fakeAdapters(stopInput())), 2, { stepMs: 60_000 }),
-      afterScan(b, runAntigravityStop(b.ctx, fakeAdapters(stopInput())), 2, { stepMs: 60_000 }),
+      pump(a.clock, runA, { stepMs: 60_000 }),
+      pump(b.clock, runB, { stepMs: 60_000 }),
     ]);
     const outputs = [...a.out, ...b.out].sort();
     expect(outputs).toEqual([continued("dec_phone1"), "{}"].sort());
