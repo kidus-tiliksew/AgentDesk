@@ -4,23 +4,46 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-// The iPhone job of the simulator workflow uses the Java 17 that its machine
-// already holds. These tests run the script of that step as GitHub does, with
-// stand-ins for Java, because no other check reaches it before a hosted run.
+// These tests run scripts of the simulator workflow as GitHub does, because no
+// other check reaches them before a hosted run.
 
-const WORKFLOW = resolve(__dirname, "../../../.github/workflows/mobile-simulators.yml");
+const workflow = readFileSync(
+  resolve(__dirname, "../../../.github/workflows/mobile-simulators.yml"),
+  "utf8",
+);
 
-// The text of one job, and the script of one of its steps. The workflow is read
-// by its indentation, because the app has no YAML parser.
+// The text of one job, one of its steps, and the script of a step. The workflow is
+// read by its indentation, because the app has no YAML parser.
 function job(name: string): string {
-  const after = readFileSync(WORKFLOW, "utf8").split(`\n  ${name}:\n`)[1] ?? "";
+  const after = workflow.split(`\n  ${name}:\n`)[1] ?? "";
   return after.split(/\n {2}\w+:\n/)[0] ?? "";
 }
 
+function stepText(jobText: string, step: string): string {
+  return jobText.split(`- name: ${step}\n`)[1]?.split("\n      - ")[0] ?? "";
+}
+
+// A step can name its script, and a later step can then use it by that name.
 function script(jobText: string, step: string): string {
-  const body = jobText.split(`- name: ${step}\n`)[1]?.split("\n      - ")[0] ?? "";
-  const lines = (body.split("run: |\n")[1] ?? "").split("\n");
-  return lines.map((line) => line.replace(/^ {10}/, "")).join("\n");
+  const body = stepText(jobText, step);
+  const name = body.match(/^ {8}run: \*(\w+)$/m)?.[1];
+  const source = name ? workflow.split(`run: &${name} |\n`) : body.split(/run: (?:&\w+ )?\|\n/);
+  const lines = (source[1] ?? "").split("\n");
+  const end = lines.findIndex((line) => line !== "" && !line.startsWith(" ".repeat(10)));
+  return lines
+    .slice(0, end === -1 ? undefined : end)
+    .map((line) => line.replace(/^ {10}/, ""))
+    .join("\n");
+}
+
+function runScript(text: string, folder: string, env: Record<string, string>) {
+  const file = join(folder, "step.sh");
+  writeFileSync(file, text);
+  const done = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", file], {
+    encoding: "utf8",
+    env: { PATH: process.env.PATH, ...env } as unknown as NodeJS.ProcessEnv,
+  });
+  return { status: done.status, output: done.stdout + done.stderr };
 }
 
 const settings = (version: string) => `Property settings:
@@ -31,6 +54,8 @@ const settings = (version: string) => `Property settings:
 
 openjdk version "17.0.21" 2026-10-20`;
 
+// The iPhone job uses the Java 17 that its machine already holds. Stand-ins take
+// the place of Java here.
 describe("Set up Java in the iPhone job", () => {
   let folder: string;
   beforeEach(() => {
@@ -60,25 +85,18 @@ exit ${status}
     const files = { env: join(folder, "env"), path: join(folder, "path") };
     writeFileSync(files.env, "");
     writeFileSync(files.path, "");
-    const file = join(folder, "step.sh");
-    writeFileSync(file, script(job("ios"), "Set up Java"));
-    const done = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", file], {
-      encoding: "utf8",
-      env: {
-        PATH: process.env.PATH,
-        // Another Java that the step must never fall back to.
-        JAVA_HOME: "/other/java",
-        JAVA_HOME_21_arm64: "/other/java",
-        ImageOS: "macos-test",
-        ImageVersion: "20261216.0451.1",
-        GITHUB_ENV: files.env,
-        GITHUB_PATH: files.path,
-        ...(home === undefined ? {} : { JAVA_HOME_17_arm64: home }),
-      } as unknown as NodeJS.ProcessEnv,
+    const done = runScript(script(job("ios"), "Set up Java"), folder, {
+      // Another Java that the step must never fall back to.
+      JAVA_HOME: "/other/java",
+      JAVA_HOME_21_arm64: "/other/java",
+      ImageOS: "macos-test",
+      ImageVersion: "20261216.0451.1",
+      GITHUB_ENV: files.env,
+      GITHUB_PATH: files.path,
+      ...(home === undefined ? {} : { JAVA_HOME_17_arm64: home }),
     });
     return {
-      status: done.status,
-      output: done.stdout + done.stderr,
+      ...done,
       env: readFileSync(files.env, "utf8"),
       path: readFileSync(files.path, "utf8"),
     };
@@ -135,6 +153,65 @@ exit ${status}
       text.indexOf("- name: Install Maestro"),
     );
   });
+});
+
+describe.each(["android", "ios"])("Check the Clerk key in the %s job", (platform) => {
+  const STEP = "Check the Clerk key";
+  let folder: string;
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), "agentdesk-key-"));
+  });
+  afterEach(() => rmSync(folder, { recursive: true, force: true }));
+
+  function run(event: string, key?: string) {
+    return runScript(script(job(platform), STEP), folder, {
+      GITHUB_EVENT_NAME: event,
+      ...(key === undefined ? {} : { CLERK_E2E_SECRET_KEY: key }),
+    });
+  }
+
+  const missing: [string, string | undefined][] = [
+    ["unset", undefined],
+    ["empty", ""],
+    ["blank", " \t\n"],
+  ];
+  it.each(missing)("stops a weekly run whose key is %s, and names the secret", (_name, key) => {
+    const result = run("schedule", key);
+    expect(result.status).toBe(1);
+    expect(result.output).toMatch(/^::error::.*\bCLERK_E2E_SECRET_KEY\b.*\n$/);
+  });
+
+  it.each(missing)("lets a run on demand continue when the key is %s", (_name, key) => {
+    expect(run("workflow_dispatch", key)).toEqual({ status: 0, output: "" });
+  });
+
+  it.each(["schedule", "workflow_dispatch"])(
+    "accepts a key for %s, and prints nothing",
+    (event) => {
+      expect(run(event, "sk_test_example")).toEqual({ status: 0, output: "" });
+    },
+  );
+
+  it("is the first step, and only it and the suite get the key", () => {
+    const text = job(platform);
+    expect(text.split("    steps:\n")[1]?.match(/- name: (.*)/)?.[1]).toBe(STEP);
+    const key = /^ {10}CLERK_E2E_SECRET_KEY: \$\{\{ secrets\.CLERK_E2E_SECRET_KEY \}\}$/m;
+    expect(stepText(text, STEP)).toMatch(key);
+    expect(stepText(text, "Run the suite")).toMatch(key);
+    expect(workflow.split("secrets.")).toHaveLength(5);
+  });
+});
+
+it("starts once a week and on demand, and for nothing else", () => {
+  const triggers = workflow.split("\non:\n")[1]?.split(/\n(?=\S)/)[0] ?? "";
+  const lines = triggers.split("\n").filter((line) => line.trim() && !/^\s*#/.test(line));
+  expect(lines).toEqual(["  workflow_dispatch:", "  schedule:", '    - cron: "17 4 * * 1"']);
+});
+
+it("tests the commit that a run was started for", () => {
+  // A fixed ref would replace the branch or tag that a person chose.
+  expect(workflow.match(/uses: actions\/checkout@/g)).toHaveLength(2);
+  expect(workflow).not.toMatch(/^\s*ref:/m);
 });
 
 it("runs every flow on both platforms", () => {
