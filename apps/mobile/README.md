@@ -162,7 +162,7 @@ Before you build for a store, you need a run of the **Mobile simulators** workfl
    gh run list --workflow mobile-simulators.yml --commit "$(git rev-parse HEAD)"
    ```
 
-3. If there is none, start one on a pushed branch or tag that points to the commit. A run takes more than two hours. Then do step 2 again to get its ID.
+3. If no run of that commit passed, start one on a pushed branch or tag that points to the commit. A run takes more than two hours. Then do step 2 again to get its ID.
 
    ```sh
    gh workflow run mobile-simulators.yml --ref <branch-or-tag>
