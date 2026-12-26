@@ -28,6 +28,17 @@ appId: sh.kidus.agentdesk
 - assertVisible: "Recommended: Stripe"
 - assertVisible: "Stripe, Recommended|radio button, checked, Recommended"
 - assertVisible: { text: "Send answer", enabled: true, label: "decision: preselected recommendation" }
+# Its text holds a named link and a bare address. Each opens the page, and
+# closing the page returns to the same decision. The page's heading is on no
+# screen of the app, so its absence shows that the sheet is gone.
+- tapOn: "How we handle data"
+- runFlow: { file: steps/check-privacy-page.yaml, env: { SHOT: "body-named-link" }, label: "decision: open a named link" }
+- extendedWaitUntil: { notVisible: "Privacy policy", timeout: 15000 }
+- assertVisible: "Stripe, Recommended|radio button, checked, Recommended"
+- tapOn: "https://agentdesk\\.kidus\\.sh/privacy"
+- runFlow: { file: steps/check-privacy-page.yaml, env: { SHOT: "body-bare-address" }, label: "decision: open a bare address" }
+- extendedWaitUntil: { notVisible: "Privacy policy", timeout: 15000 }
+- assertVisible: "Stripe, Recommended|radio button, checked, Recommended"
 - scrollUntilVisible: { element: "Adyen.*", direction: DOWN, timeout: 30000 }
 - tapOn: "Adyen.*"
 - tapOn: "Add note"

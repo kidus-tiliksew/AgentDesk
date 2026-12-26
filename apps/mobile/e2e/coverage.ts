@@ -136,6 +136,8 @@ export const COVERAGE: Coverage[] = [
 
   ...covered(DECISION, "answers", {
     "Read a Markdown body": "decision: Markdown body",
+    "Open a named link in the body": "decision: open a named link",
+    "Open a bare address in the body": "decision: open a bare address",
     "Find the recommendation chosen": "decision: preselected recommendation",
     "Choose another option": "decision: choose an option",
     "Add a note": "decision: note",
