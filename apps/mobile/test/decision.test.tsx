@@ -1,11 +1,27 @@
 import type { Decision } from "@agentdesk/contract";
 import { ConvexError } from "convex/values";
 import { act, fireEvent, screen, within } from "expo-router/testing-library";
-import { AccessibilityInfo, Dimensions, ScrollView, TextInput } from "react-native";
+import {
+  AccessibilityInfo,
+  Dimensions,
+  Image,
+  Linking,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+} from "react-native";
 import { haptic } from "../src/haptics";
 import { themes } from "../src/theme";
 import { agent, decision } from "./data";
-import { answerDecision, deferred, loading, queryCalls, setQuery, signInAs } from "./fakes";
+import {
+  answerDecision,
+  deferred,
+  loading,
+  queryCalls,
+  setQuery,
+  signInAs,
+  webBrowser,
+} from "./fakes";
 import { renderApp } from "./render";
 
 // component-mobile-app §Screens, decision/[id] (req-mobile-app REQ-3).
@@ -228,6 +244,185 @@ describe("display", () => {
 // renderRouter installs Jest's fake timers, and findByText advances them
 // while it polls, so the screen clock ticks without a real wait.
 // screen-clock.test.tsx covers the clock's focus and background behavior.
+describe("links in the body", () => {
+  const openURL = jest.spyOn(Linking, "openURL");
+
+  beforeEach(() => {
+    openURL.mockReset().mockResolvedValue(true);
+  });
+
+  afterAll(() => {
+    openURL.mockRestore();
+  });
+
+  const pending = (body: string) => decision({ id: "d_1", title: "Read this", body });
+  const settled = (body: string) => answered({ id: "d_1", title: "Read this", body });
+
+  // The names of the body's links. Every other link on the screen, such as the
+  // agent's, is absent from these decisions.
+  function linkNames() {
+    return screen.queryAllByRole("link").map((link) => {
+      const text = (node: typeof link | string): string =>
+        typeof node === "string" ? node : node.children.map(text).join("");
+      return text(link);
+    });
+  }
+
+  describe.each([
+    ["pending", pending],
+    ["settled", settled],
+  ])("of a %s decision", (_state, item) => {
+    test.each([
+      ["a named link", "See [the docs](https://example.com/docs).", "the docs"],
+      [
+        "an address in angle brackets",
+        "See <https://example.com/docs>.",
+        "https://example.com/docs",
+      ],
+      ["a bare address", "See https://example.com/docs.", "https://example.com/docs"],
+    ])("%s opens its page once in the browser sheet", async (_name, body, name) => {
+      await open(item(body));
+
+      expect(linkNames()).toEqual([name]);
+      fireEvent.press(screen.getByRole("link", { name }));
+      await flush();
+
+      expect(webBrowser.openBrowserAsync.mock.calls).toEqual([["https://example.com/docs"]]);
+      expect(openURL).not.toHaveBeenCalled();
+      expect(screen).toHavePathname("/decision/d_1");
+    });
+  });
+
+  test.each([
+    [
+      "a query and a fragment",
+      "https://example.com/a?b=1&c=2#d",
+      "https://example.com/a?b=1&c=2#d",
+    ],
+    ["http and a port", "http://example.com:8080/a", "http://example.com:8080/a"],
+    ["an upper-case scheme", "HTTPS://example.com/a", "HTTPS://example.com/a"],
+    ["a full stop after it", "Read https://example.com/a.", "https://example.com/a"],
+    ["a comma after it", "Read https://example.com/a, then answer", "https://example.com/a"],
+    ["parentheses around it", "Read it (https://example.com/a)", "https://example.com/a"],
+    ["parentheses in it", "https://example.com/a_(b)", "https://example.com/a_(b)"],
+    ["emphasis around it", "**https://example.com/a**", "https://example.com/a"],
+    ["dashes that typography would join", "https://example.com/a--b", "https://example.com/a--b"],
+  ])("a bare address with %s opens whole", async (_name, body, url) => {
+    await open(pending(body));
+
+    fireEvent.press(screen.getByRole("link", { name: url }));
+
+    expect(webBrowser.openBrowserAsync.mock.calls).toEqual([[url]]);
+  });
+
+  test("each of two links in one paragraph opens its own page", async () => {
+    await open(pending("Compare [one](https://example.com/1) with https://example.com/2 first."));
+
+    expect(linkNames()).toEqual(["one", "https://example.com/2"]);
+    fireEvent.press(screen.getByRole("link", { name: "https://example.com/2" }));
+    expect(webBrowser.openBrowserAsync.mock.calls).toEqual([["https://example.com/2"]]);
+    fireEvent.press(screen.getByRole("link", { name: "one" }));
+    expect(webBrowser.openBrowserAsync.mock.calls).toEqual([
+      ["https://example.com/2"],
+      ["https://example.com/1"],
+    ]);
+  });
+
+  test("a link is underlined in the accent color, and the text around it is not", async () => {
+    await open(pending("See [the docs](https://example.com/docs) first."));
+
+    const style = (text: string | RegExp) => StyleSheet.flatten(screen.getByText(text).props.style);
+    const accents = [themes.light.accent, themes.dark.accent];
+    expect(style("the docs").textDecorationLine).toBe("underline");
+    expect(accents).toContain(style("the docs").color);
+    expect(style(/^See/).textDecorationLine).toBeUndefined();
+    expect(accents).not.toContain(style(/^See/).color);
+  });
+
+  test("a linked image opens its page", async () => {
+    // Jest's React Native has no image loader to ask for the size.
+    const getSize = jest.spyOn(Image, "getSize").mockImplementation(() => {});
+    await open(pending("[![Chart](https://example.com/c.png)](https://example.com/chart)"));
+
+    fireEvent.press(screen.getByLabelText("Chart"));
+
+    expect(webBrowser.openBrowserAsync.mock.calls).toEqual([["https://example.com/chart"]]);
+    expect(openURL).not.toHaveBeenCalled();
+    getSize.mockRestore();
+  });
+
+  test.each([
+    ["a code span", "Run `curl https://example.com/a`"],
+    ["a fence", "```\ncurl https://example.com/a\n```"],
+    ["an indented block", "    curl https://example.com/a"],
+    ["a host without a scheme", "Read example.com/a or www.example.com"],
+    ["an email address", "Ask person@example.com"],
+    ["another scheme", "Use ftp://example.com/a or //example.com/a or mailto:person@example.com"],
+    ["a file name", "Change README.md and deploy.sh"],
+  ])("%s stays plain text", async (_name, body) => {
+    await open(pending(body));
+
+    expect(linkNames()).toEqual([]);
+  });
+
+  test.each([
+    ["no host", "[target](https://)"],
+    ["no slashes", "[target](https:example.com)"],
+    ["a bad port", "[target](https://example.com:port/)"],
+    ["a path only", "[target](/settings)"],
+    ["a script", "[target](javascript:alert(1))"],
+    ["a file", "[target](file:///etc/hosts)"],
+    ["the app's own scheme", "[target](agentdesk://settings)"],
+    ["another app's scheme", "[target](shortcuts://run-shortcut)"],
+  ])("a target with %s is no link and opens nothing", async (_name, body) => {
+    await open(pending(body));
+
+    expect(linkNames()).toEqual([]);
+    fireEvent.press(screen.getByText(/target/));
+    await flush();
+
+    expect(webBrowser.openBrowserAsync).not.toHaveBeenCalled();
+    expect(openURL).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["email", "mailto:help@example.com"],
+    ["phone", "tel:+15555550100"],
+  ])("a named %s link opens its app, not the browser sheet", async (_name, url) => {
+    await open(pending(`[Ask us](${url})`));
+
+    fireEvent.press(screen.getByRole("link", { name: "Ask us" }));
+
+    expect(openURL.mock.calls).toEqual([[url]]);
+    expect(webBrowser.openBrowserAsync).not.toHaveBeenCalled();
+  });
+
+  test("a page or a mail app that does not open changes nothing and logs nothing", async () => {
+    const logs = (["log", "warn", "error"] as const).map((level) =>
+      jest.spyOn(console, level).mockImplementation(() => {}),
+    );
+    await open(pending("[Docs](https://example.com/docs) and [mail](mailto:help@example.com)"));
+    for (const log of logs) {
+      log.mockClear();
+    }
+    webBrowser.openBrowserAsync.mockRejectedValueOnce(new Error("https://example.com/docs"));
+    openURL.mockRejectedValueOnce(new Error("mailto:help@example.com"));
+
+    fireEvent.press(screen.getByRole("link", { name: "Docs" }));
+    fireEvent.press(screen.getByRole("link", { name: "mail" }));
+    await flush();
+
+    for (const log of logs) {
+      expect(log).not.toHaveBeenCalled();
+      log.mockRestore();
+    }
+    expect(screen.getByRole("header", { name: "Read this" })).toBeOnTheScreen();
+    // The link still works.
+    fireEvent.press(screen.getByRole("link", { name: "Docs" }));
+    expect(webBrowser.openBrowserAsync).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("deadline countdown", () => {
   test("counts down while the screen is open", async () => {
     await open(
