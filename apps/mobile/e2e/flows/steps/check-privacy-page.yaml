@@ -1,0 +1,20 @@
+# Checks that the browser sheet shows the privacy policy, keeps a screenshot
+# named SHOT, and closes the sheet.
+appId: sh.kidus.agentdesk
+---
+# The first start of Safari on a hosted Mac took up to a minute.
+- extendedWaitUntil: { visible: ".*agentdesk\\.kidus\\.sh.*", timeout: 120000 }
+# The page's own heading. The app writes its link with a capital P. A decision
+# whose text shows the address already passes the wait above, so this one also
+# allows for the first start.
+- extendedWaitUntil: { visible: "Privacy policy", timeout: 120000 }
+- takeScreenshot: ${SHOT}
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - assertVisible: "https://agentdesk\\.kidus\\.sh/privacy"
+      - back
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - tapOn: "Done|Close"

@@ -1,3 +1,4 @@
+import { PRIVACY_POLICY_URL } from "../src/config.ts";
 import {
   type Agent,
   type Answer,
@@ -82,6 +83,9 @@ export const QUESTIONS: {
     ask: {
       input_type: "single_choice",
       title: "Which payment provider?",
+      // Each link is a paragraph of its own, because Maestro taps the middle of
+      // the text it finds.
+      body: `[How we handle data](${PRIVACY_POLICY_URL})\n\n${PRIVACY_POLICY_URL}`,
       options: [
         { id: "stripe", label: "Stripe" },
         { id: "adyen", label: "Adyen" },
