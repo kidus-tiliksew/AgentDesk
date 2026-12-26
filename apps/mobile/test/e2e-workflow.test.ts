@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { clerkSecretKey } from "../e2e/lib/options";
 
 // These tests run scripts of the simulator workflow as GitHub does, because no
 // other check reaches them before a hosted run.
@@ -163,34 +164,49 @@ describe.each(["android", "ios"])("Check the Clerk key in the %s job", (platform
   });
   afterEach(() => rmSync(folder, { recursive: true, force: true }));
 
-  function run(event: string, key?: string) {
+  function run(event: string, key: string | undefined, locale: string) {
     return runScript(script(job(platform), STEP), folder, {
       GITHUB_EVENT_NAME: event,
+      LC_ALL: locale,
       ...(key === undefined ? {} : { CLERK_E2E_SECRET_KEY: key }),
     });
   }
 
+  // Every character that JavaScript trims, which is more than Bash calls a space.
+  const blanks = Array.from({ length: 0xffff }, (_, code) => String.fromCharCode(code + 1))
+    .filter((character) => character.trim() === "")
+    .join("");
   const missing: [string, string | undefined][] = [
     ["unset", undefined],
     ["empty", ""],
     ["blank", " \t\n"],
+    ["a nonbreaking space", "\u00a0"],
+    ["a byte order mark", "\ufeff"],
+    ["every blank character", blanks],
   ];
-  it.each(missing)("stops a weekly run whose key is %s, and names the secret", (_name, key) => {
-    const result = run("schedule", key);
-    expect(result.status).toBe(1);
-    expect(result.output).toMatch(/^::error::.*\bCLERK_E2E_SECRET_KEY\b.*\n$/);
-  });
+  describe.each(["C", "C.UTF-8"])("in the locale %s", (locale) => {
+    it.each(missing)("stops a weekly run whose key is %s, and names the secret", (_name, key) => {
+      // The suite finds no key here either, so it could not delete its users.
+      expect(clerkSecretKey(key)).toBeNull();
+      const result = run("schedule", key, locale);
+      expect(result.status).toBe(1);
+      expect(result.output).toMatch(/^::error::.*\bCLERK_E2E_SECRET_KEY\b.*\n$/);
+    });
 
-  it.each(missing)("lets a run on demand continue when the key is %s", (_name, key) => {
-    expect(run("workflow_dispatch", key)).toEqual({ status: 0, output: "" });
-  });
+    it.each(missing)("lets a run on demand continue when the key is %s", (_name, key) => {
+      expect(run("workflow_dispatch", key, locale)).toEqual({ status: 0, output: "" });
+    });
 
-  it.each(["schedule", "workflow_dispatch"])(
-    "accepts a key for %s, and prints nothing",
-    (event) => {
-      expect(run(event, "sk_test_example")).toEqual({ status: 0, output: "" });
-    },
-  );
+    it.each(["schedule", "workflow_dispatch"])(
+      "accepts a key for %s, and prints nothing",
+      (event) => {
+        for (const key of ["sk_test_example", "\u00a0sk_test_example\n"]) {
+          expect(clerkSecretKey(key)).toBe("sk_test_example");
+          expect(run(event, key, locale)).toEqual({ status: 0, output: "" });
+        }
+      },
+    );
+  });
 
   it("is the first step, and only it and the suite get the key", () => {
     const text = job(platform);

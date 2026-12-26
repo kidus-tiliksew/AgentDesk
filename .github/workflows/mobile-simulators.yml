@@ -28,8 +28,11 @@ jobs:
       - name: Check the Clerk key
         shell: bash
         run: &clerk_key |
-          if [[ "$GITHUB_EVENT_NAME" == schedule && ! "${CLERK_E2E_SECRET_KEY:-}" =~ [^[:space:]] ]]; then
-            echo "::error::The repository secret CLERK_E2E_SECRET_KEY is not set, or it is empty. A weekly run needs it to delete its test users."
+          # The suite trims Unicode blanks too, and Bash knows different blanks in
+          # each locale. In this one, only visible ASCII counts, and every key has it.
+          LC_ALL=C
+          if [[ "$GITHUB_EVENT_NAME" == schedule && "${CLERK_E2E_SECRET_KEY:-}" != *[[:graph:]]* ]]; then
+            echo "::error::The repository secret CLERK_E2E_SECRET_KEY is not set, or it holds no key. A weekly run needs it to delete its test users."
             exit 1
           fi
         env:
