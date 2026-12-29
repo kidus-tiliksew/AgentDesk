@@ -45,6 +45,13 @@ Each machine still gets its own connections, which you can revoke one by one in 
 
 AgentDesk for Mac sits in the menu bar and answers the same decisions as the phone app. It requires macOS 14 or later. Download `AgentDesk-<version>.dmg` from the [Mac releases](https://github.com/kidus-tiliksew/AgentDesk/releases?q=macos-v&expanded=true), open it, and drag AgentDesk to Applications. The app checks for updates once a day and installs one only after you accept.
 
+## Setup email
+
+AgentDesk emails the install command to each new account, and again when the person asks for it. It sends through [Resend](https://resend.com) when these optional variables are set on the Convex deployment:
+
+- `RESEND_API_KEY`: the Resend API key. When it is unset or blank, AgentDesk sends no email and sign-in still works.
+- `RESEND_FROM_EMAIL`: the sender. The default is `AgentDesk <hello@agentdesk.kidus.sh>`. Resend must have verified the sender's domain.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

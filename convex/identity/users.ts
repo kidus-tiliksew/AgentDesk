@@ -2,6 +2,7 @@ import { errorCodeSchema } from "@agentdesk/contract";
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { appError } from "../lib/errors";
+import { identity as identityRefs } from "./refs";
 
 // component-identity §Accounts.
 
@@ -40,8 +41,12 @@ export async function getUserByClerkId(
 // refused too, so a Convex token Clerk issued before the deletion, which still
 // authenticates until it expires, cannot create a new account.
 // Lookup and insert share the caller's mutation transaction, so concurrent
-// first calls cannot create two rows for one subject.
-export async function ensureUser(ctx: Pick<MutationCtx, "auth" | "db">): Promise<Doc<"users">> {
+// first calls cannot create two rows for one subject. The insert also schedules
+// the account's one welcome email, which sends outside this transaction, so a
+// provider failure never blocks sign-in.
+export async function ensureUser(
+  ctx: Pick<MutationCtx, "auth" | "db" | "scheduler">,
+): Promise<Doc<"users">> {
   const identity = await ctx.auth.getUserIdentity();
   if (identity === null) {
     throw appError(errorCodeSchema.enum.unauthenticated, "Not signed in");
@@ -64,5 +69,6 @@ export async function ensureUser(ctx: Pick<MutationCtx, "auth" | "db">): Promise
   if (user === null) {
     throw new Error("Inserted user row is missing");
   }
+  await ctx.scheduler.runAfter(0, identityRefs.setupEmail.sendWelcomeEmail, { userId: id });
   return user;
 }

@@ -23,6 +23,10 @@ export const tables = {
     email: v.string(),
     // Set when account deletion starts; the account can no longer act.
     deletingAt: v.optional(v.number()),
+    // The on-demand setup email being sent now, which holds off a concurrent
+    // request until it finishes or expires (§Setup email). It is not a send
+    // record: a failed attempt leaves nothing behind.
+    setupEmailAttempt: v.optional(v.object({ id: v.string(), expiresAt: v.number() })),
   }).index("by_clerk", ["clerkUserId"]),
 
   // Every credential an agent or client presents (component-identity
@@ -115,6 +119,13 @@ export const tables = {
     userId: v.id("users"),
     at: v.number(),
   }).index("by_user_at", ["userId", "at"]),
+
+  // One on-demand setup email that Resend accepted, for the cooldown and the
+  // hourly limit (component-identity §Setup email). Welcome emails add no row.
+  setupEmailSends: defineTable({
+    userId: v.id("users"),
+    sentAt: v.number(),
+  }).index("by_user_sent", ["userId", "sentAt"]),
 
   // One account deletion (component-identity §Account deletion). It drives
   // the purge, the Clerk deletion, and the PostHog person deletion, and it

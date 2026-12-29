@@ -1,11 +1,22 @@
 import { convexTest } from "convex-test";
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { modules } from "../lib/test.modules";
 import schema from "../schema";
 import { identity } from "./refs";
 
 const asUserA = { subject: "user_a", email: "a@example.com" };
 const unauthenticated = { data: { code: "unauthenticated" } };
+
+// Fake timers keep the scheduled welcome email from running, and the blank key
+// keeps it offline when a developer's shell has one.
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubEnv("RESEND_API_KEY", "");
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
 
 describe("ensureAccount", () => {
   // req-accounts-and-connections AC-2.1
@@ -30,6 +41,21 @@ describe("ensureAccount", () => {
       unauthenticated,
     );
     expect(await t.run((ctx) => ctx.db.query("users").collect())).toHaveLength(1);
+  });
+
+  test("leaves the private setup email guard out of the result", async () => {
+    const t = convexTest(schema, modules).withIdentity(asUserA);
+    await t.run((ctx) =>
+      ctx.db.insert("users", {
+        clerkUserId: "user_a",
+        email: "a@example.com",
+        setupEmailAttempt: { id: "attempt", expiresAt: 1 },
+      }),
+    );
+
+    const account = await t.mutation(identity.accounts.ensureAccount, {});
+
+    expect(Object.keys(account).sort()).toEqual(["_creationTime", "_id", "clerkUserId", "email"]);
   });
 
   test("refuses a call without an identity", async () => {
