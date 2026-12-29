@@ -99,8 +99,18 @@ appId: sh.kidus.agentdesk
 # (settings/_layout.tsx), and the list must not be lost.
 - runScript: { file: steps/tell.js, env: { STEP: "disconnect" } }
 - extendedWaitUntil: { visible: "Connect your first machine", timeout: 15000, label: "inbox: no machine" }
+- assertVisible: "curl -fsSL https://agentdesk\\.kidus\\.sh/install \\| sh"
+- assertVisible: "Works with Claude Code, Codex, Cursor, and Antigravity on macOS and Linux\\."
+- assertVisible: "Share"
+- assertVisible: { text: "Email me", label: "inbox: setup guidance" }
+- takeScreenshot: first-machine
+- tapOn: "Copy"
+- extendedWaitUntil: { visible: "Copied", timeout: 10000, label: "inbox: copy the installer command" }
+- tapOn: "Email me"
+- scrollUntilVisible: { element: "Setup email is unavailable right now\\. Copy or share the command instead\\.", direction: DOWN, label: "inbox: setup email unavailable", timeout: 60000 }
 - launchApp: { stopApp: true }
-- extendedWaitUntil: { visible: "Enter installer code", timeout: 60000 }
+- extendedWaitUntil: { visible: "Connect your first machine", timeout: 60000 }
+- runFlow: steps/to-end.yaml
 - tapOn: "Enter installer code"
 - extendedWaitUntil: { visible: "Installer code.*", timeout: 15000, label: "inbox: enter installer code" }
 - runFlow:

@@ -17,7 +17,7 @@ import {
 } from "../src/connections/format";
 import { haptic } from "../src/haptics";
 import { deferred, loading, queryCalls, setQuery, signInAs } from "./fakes";
-import { renderApp } from "./render";
+import { expectMachineSetup, expectNoMachineSetup, renderApp } from "./render";
 
 // component-mobile-app §Screens: settings/connections lists the person's
 // connected harnesses grouped by machine and revokes one, reached by a swipe,
@@ -76,7 +76,7 @@ const DAY = 24 * 60 * MINUTE;
 const FOOTER =
   "Swipe left or touch and hold to revoke. A revoked connection fails its next request.";
 const EMPTY =
-  "Run the AgentDesk installer on a computer, or open AgentDesk for Mac, then enter the code it shows.";
+  "Run this command in a terminal on a computer, or open AgentDesk for Mac, then enter the code it shows.";
 
 // Times relative to the real clock: renderRouter installs fake timers that
 // start from it, so "2m ago" holds when the screen first renders.
@@ -244,10 +244,12 @@ describe("connections screen", () => {
 
     expect(await screen.findByText("Loading connections")).toBeOnTheScreen();
     expect(screen.queryByText("No machines connected")).not.toBeOnTheScreen();
+    expectNoMachineSetup();
 
     act(() => setQuery(list, [laptop]));
 
     expect(await screen.findByText("Claude Code")).toBeOnTheScreen();
+    expectNoMachineSetup();
     expect(screen.queryByText("Loading connections")).not.toBeOnTheScreen();
   });
 
@@ -258,6 +260,8 @@ describe("connections screen", () => {
 
     expect(await screen.findByText("No machines connected")).toBeOnTheScreen();
     expect(screen.getByText(EMPTY)).toBeOnTheScreen();
+    expectMachineSetup();
+    expect(screen.getByRole("button", { name: "Manage install keys" })).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Revoke" })).not.toBeOnTheScreen();
     expect(screen.queryByText(FOOTER)).not.toBeOnTheScreen();
 
@@ -279,6 +283,7 @@ describe("connections screen", () => {
 
     expect(await screen.findByText("Could not load your connections.")).toBeOnTheScreen();
     expect(screen.queryByText("No machines connected")).not.toBeOnTheScreen();
+    expectNoMachineSetup();
 
     setQuery(list, [laptop]);
     fireEvent.press(screen.getByRole("button", { name: "Try again" }));

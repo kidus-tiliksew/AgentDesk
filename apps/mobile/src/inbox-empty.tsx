@@ -5,6 +5,7 @@ import { ActivityIndicator, View } from "react-native";
 import { useSafeAreaFrame, useSafeAreaInsets } from "react-native-safe-area-context";
 import { identity } from "../../../convex/identity/refs";
 import { Button } from "./button";
+import { MachineSetup } from "./machine-setup";
 import { QueryErrorBoundary } from "./query-error-boundary";
 import { useTheme } from "./theme";
 import { EmptyState } from "./ui/empty-state";
@@ -60,8 +61,9 @@ function FirstMachine() {
     <EmptyState
       icon="terminal-outline"
       title="Connect your first machine"
-      body="Run the AgentDesk installer on the computer where your agents run. It shows a code you approve here."
+      body="Run this command in a terminal on the computer where your agents run. It shows a code you approve here."
     >
+      <MachineSetup />
       <Button
         label="Enter installer code"
         onPress={() => router.push("/settings/add-machine", { withAnchor: true })}

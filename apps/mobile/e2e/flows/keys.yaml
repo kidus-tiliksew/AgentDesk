@@ -7,7 +7,20 @@ appId: sh.kidus.agentdesk
 - extendedWaitUntil: { visible: "Connections.*", timeout: 15000 }
 - tapOn: "Connections.*"
 - extendedWaitUntil: { visible: "No machines connected", timeout: 20000, label: "connections: empty" }
+
+# The setup guidance (req-mobile-app AC-9.1, AC-9.5). The private backend has no
+# email key, so it sends nothing and the app says so.
+- assertVisible: "curl -fsSL https://agentdesk\\.kidus\\.sh/install \\| sh"
+- assertVisible: "Works with Claude Code, Codex, Cursor, and Antigravity on macOS and Linux\\."
+- assertVisible: { text: "Share", label: "connections: setup guidance" }
+- tapOn: "Copy"
+- extendedWaitUntil: { visible: "Copied", timeout: 10000, label: "connections: copy the installer command" }
+- tapOn: "Email me"
+- scrollUntilVisible: { element: "Setup email is unavailable right now\\. Copy or share the command instead\\.", direction: DOWN, label: "connections: setup email unavailable", timeout: 60000 }
+- takeScreenshot: setup-email-unavailable
+# The row can count as visible behind the tab bar, which would take the tap.
 - scrollUntilVisible: { element: "Manage install keys", direction: DOWN, timeout: 60000 }
+- runFlow: steps/to-end.yaml
 - assertVisible: "No install keys"
 - tapOn: "Manage install keys"
 - extendedWaitUntil: { visible: "Create one below for your cloud sandboxes.", timeout: 15000, label: "connections: open install keys" }
@@ -127,11 +140,15 @@ appId: sh.kidus.agentdesk
 
 # Each connection names its key (AC-3.3).
 - runFlow: steps/go-back.yaml
+# The list keeps the scroll position from the way to Manage install keys.
+- extendedWaitUntil: { visible: "Manage install keys", timeout: 15000 }
+- runFlow: steps/to-top.yaml
 - extendedWaitUntil: { visible: "Cursor on ${MACHINE}-sandbox.*", timeout: 15000 }
 - assertVisible: { text: "(Cursor on ${MACHINE}-sandbox, )?Connected .*, via Sandboxes, .*", label: "connections: via a key" }
 - scrollUntilVisible: { element: "(Claude Code on ${MACHINE}-box, )?Connected .*, via CI boxes, .*", direction: DOWN, timeout: 60000 }
 - takeScreenshot: via-key
 - scrollUntilVisible: { element: "Manage install keys", direction: DOWN, timeout: 60000 }
+- runFlow: steps/to-end.yaml
 - tapOn: "Manage install keys"
 
 # Without the switch, the key goes and its machine stays (AC-3.2).
@@ -164,6 +181,8 @@ appId: sh.kidus.agentdesk
 - runScript: { file: steps/tell.js, env: { STEP: "idle" } }
 - extendedWaitUntil: { visible: "(Install key Sandboxes, )?Cursor.*0 of 10 machines connected.*", timeout: 15000 }
 - runFlow: steps/go-back.yaml
+- extendedWaitUntil: { visible: "Manage install keys", timeout: 15000 }
+- runFlow: steps/to-top.yaml
 - extendedWaitUntil: { visible: "Claude Code on ${MACHINE}-box.*", timeout: 15000 }
 - assertNotVisible: { text: "Cursor on ${MACHINE}-sandbox.*", label: "connections: idle connection leaves" }
 - tapOn: "Inbox.*"
@@ -179,6 +198,7 @@ appId: sh.kidus.agentdesk
 - takeScreenshot: machine-disconnected
 - tapOn: "Settings"
 - scrollUntilVisible: { element: "Manage install keys", direction: DOWN, timeout: 60000 }
+- runFlow: steps/to-end.yaml
 - tapOn: "Manage install keys"
 
 # With the switch, the key's machine goes too. The key has also expired.

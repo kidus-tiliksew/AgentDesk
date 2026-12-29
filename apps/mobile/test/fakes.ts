@@ -1,3 +1,4 @@
+import type { SetupEmailResult } from "../../../convex/identity/setupEmail";
 import type { NotificationSettings } from "../../../convex/notifications/settings";
 
 // In-memory stand-ins for Clerk and the Convex client. Tests drive them
@@ -118,6 +119,9 @@ export const revokeInstallKey = jest.fn<
   Promise<null>,
   [{ installKeyId: string; revokeConnections: boolean }]
 >();
+
+// identity/setupEmail:sendSetupEmail. Each test scripts its result.
+export const sendSetupEmail = jest.fn<Promise<SetupEmailResult>, [Record<string, never>]>();
 
 // expo-clipboard. Copying resolves by default; a test reads what was copied.
 export const clipboard = {
@@ -610,6 +614,7 @@ export function resetFakes() {
   revokeInstallKey.mockReset().mockImplementation(async () => {
     throw new Error("Unexpected revokeInstallKey mutation");
   });
+  sendSetupEmail.mockReset();
   clipboard.setStringAsync.mockReset().mockResolvedValue(true);
   queries.reset({ ...defaultQueries });
   queryCalls.length = 0;

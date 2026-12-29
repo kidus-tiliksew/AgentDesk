@@ -1,7 +1,14 @@
 import { useMutation } from "convex/react";
 import { Stack, useRouter } from "expo-router";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, AppState, useWindowDimensions, View } from "react-native";
+import { HeaderHeightContext } from "expo-router/react-navigation";
+import { type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
+import {
+  AccessibilityInfo,
+  AppState,
+  KeyboardAvoidingView,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { MAC_CLIENT_NAME } from "../../../../../../convex/identity/clients";
 import { identity } from "../../../../../../convex/identity/refs";
 import {
@@ -18,6 +25,7 @@ import {
 } from "../../../../src/add-machine";
 import { Button } from "../../../../src/button";
 import { haptic } from "../../../../src/haptics";
+import { MachineSetupHelper } from "../../../../src/machine-setup";
 import { makeStyles, spacing, useTheme } from "../../../../src/theme";
 import { Card } from "../../../../src/ui/card";
 import { CodeInput } from "../../../../src/ui/code-input";
@@ -72,6 +80,7 @@ function reportError(message: string) {
 }
 
 const useStyles = makeStyles((theme) => ({
+  root: { flex: 1 },
   entry: { alignItems: "center", gap: 14, paddingHorizontal: 24, paddingTop: 22 },
   center: { textAlign: "center" },
   actions: { gap: 12, paddingHorizontal: spacing.screen, paddingTop: 22 },
@@ -303,6 +312,7 @@ function Outcome({ approved, onEnterAnother }: { approved: boolean; onEnterAnoth
 
 export default function AddMachineScreen() {
   const styles = useStyles();
+  const headerHeight = useContext(HeaderHeightContext) ?? 0;
   const lookup = useMutation(identity.deviceRequests.lookupDeviceRequest);
   const [input, setInput] = useState("");
   const [phase, setPhase] = useState<Phase>({ kind: "entry" });
@@ -476,35 +486,44 @@ export default function AddMachineScreen() {
   }
 
   const lookupFailure = failure?.operation === "lookup" ? failure : null;
+  // The keyboard opens with the screen. The padding lets the setup helper
+  // scroll clear of it, on Android too, where the window does not resize.
   return (
     <>
       {title}
-      <StackScreen>
-        {field}
-        <View style={styles.actions}>
-          {notice === null || locked ? null : (
-            <AppText variant="subhead" tone="red" style={styles.center}>
-              {notice}
-            </AppText>
-          )}
-          {lookupFailure === null ? null : (
-            <Retry
-              message={FAILURES.lookup}
-              onRetry={() => start("lookup", lookupFailure.code, lookup)}
-              disabled={busy !== null || locked}
+      <KeyboardAvoidingView
+        behavior="padding"
+        keyboardVerticalOffset={headerHeight}
+        style={styles.root}
+      >
+        <StackScreen>
+          {field}
+          <View style={styles.actions}>
+            {notice === null || locked ? null : (
+              <AppText variant="subhead" tone="red" style={styles.center}>
+                {notice}
+              </AppText>
+            )}
+            {lookupFailure === null ? null : (
+              <Retry
+                message={FAILURES.lookup}
+                onRetry={() => start("lookup", lookupFailure.code, lookup)}
+                disabled={busy !== null || locked}
+              />
+            )}
+            <Button
+              label={busy === "lookup" ? "Finding machine..." : "Find machine"}
+              onPress={() => {
+                if (code !== null) {
+                  start("lookup", code, lookup);
+                }
+              }}
+              disabled={code === null || busy !== null || locked}
             />
-          )}
-          <Button
-            label={busy === "lookup" ? "Finding machine..." : "Find machine"}
-            onPress={() => {
-              if (code !== null) {
-                start("lookup", code, lookup);
-              }
-            }}
-            disabled={code === null || busy !== null || locked}
-          />
-        </View>
-      </StackScreen>
+          </View>
+          <MachineSetupHelper />
+        </StackScreen>
+      </KeyboardAvoidingView>
     </>
   );
 }

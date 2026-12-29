@@ -15,6 +15,7 @@ import {
 import { haptic } from "../../../../src/haptics";
 import { InstallKeysSection } from "../../../../src/install-keys/list";
 import { Loading } from "../../../../src/loading";
+import { MachineSetup } from "../../../../src/machine-setup";
 import { QueryErrorBoundary } from "../../../../src/query-error-boundary";
 import { makeStyles, useTheme } from "../../../../src/theme";
 import { EmptyState } from "../../../../src/ui/empty-state";
@@ -126,8 +127,9 @@ function ConnectionList() {
       <EmptyState
         icon="desktop-outline"
         title="No machines connected"
-        body="Run the AgentDesk installer on a computer, or open AgentDesk for Mac, then enter the code it shows."
+        body="Run this command in a terminal on a computer, or open AgentDesk for Mac, then enter the code it shows."
       >
+        <MachineSetup />
         <Button label="Add machine" onPress={() => router.push("/settings/add-machine")} />
       </EmptyState>
     );

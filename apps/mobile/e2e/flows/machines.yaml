@@ -9,6 +9,22 @@ appId: sh.kidus.agentdesk
 
 # A code that is too short, one that nobody has, and its correction.
 - extendedWaitUntil: { visible: "Installer code.*", timeout: 15000, label: "settings: open add machine" }
+
+# The setup helper below code entry (req-mobile-app AC-9.2, AC-9.3). A tap beside
+# the field closes the keyboard.
+- tapOn: "Enter the code shown by the installer"
+- runFlow: steps/to-end.yaml
+- assertVisible: "Need the installer\\?"
+- assertVisible: "curl -fsSL https://agentdesk\\.kidus\\.sh/install \\| sh"
+- assertVisible: "Works with Claude Code, Codex, Cursor, and Antigravity on macOS and Linux\\."
+- assertVisible: "Share"
+- assertVisible: { text: "Email me", label: "add machine: setup helper" }
+- tapOn: "Copy"
+- extendedWaitUntil: { visible: "Copied", timeout: 10000, label: "add machine: copy the installer command" }
+- takeScreenshot: setup-helper
+- tapOn: "Email me"
+- scrollUntilVisible: { element: "Setup email is unavailable right now\\. Copy or share the command instead\\.", direction: DOWN, label: "add machine: setup email unavailable", timeout: 60000 }
+- runFlow: steps/to-top.yaml
 - tapOn: "Installer code.*"
 - inputText: "AAAA000"
 - assertVisible: { text: "Find machine", enabled: false, label: "add machine: code too short" }
@@ -22,8 +38,10 @@ appId: sh.kidus.agentdesk
 - tapOn: "Find machine"
 - extendedWaitUntil: { visible: "wants to connect", timeout: 20000, label: "add machine: correct the code" }
 - assertVisible: "${MACHINE}-declined"
+- assertNotVisible: { text: "Need the installer\\?", label: "add machine: setup helper hides" }
 - tapOn: "Use another code"
 - extendedWaitUntil: { notVisible: "wants to connect", timeout: 10000, label: "add machine: use another code" }
+- extendedWaitUntil: { visible: "Need the installer\\?", timeout: 10000, label: "add machine: setup helper returns" }
 
 - runFlow: { file: steps/open-machine.yaml, env: { CODE: "${DECLINED}" } }
 - extendedWaitUntil: { visible: "wants to connect", timeout: 20000 }
