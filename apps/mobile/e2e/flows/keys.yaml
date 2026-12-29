@@ -18,7 +18,9 @@ appId: sh.kidus.agentdesk
 - tapOn: "Email me"
 - scrollUntilVisible: { element: "Setup email is unavailable right now\\. Copy or share the command instead\\.", direction: DOWN, label: "connections: setup email unavailable", timeout: 60000 }
 - takeScreenshot: setup-email-unavailable
+# The row can count as visible behind the tab bar, which would take the tap.
 - scrollUntilVisible: { element: "Manage install keys", direction: DOWN, timeout: 60000 }
+- runFlow: steps/to-end.yaml
 - assertVisible: "No install keys"
 - tapOn: "Manage install keys"
 - extendedWaitUntil: { visible: "Create one below for your cloud sandboxes.", timeout: 15000, label: "connections: open install keys" }
@@ -146,6 +148,7 @@ appId: sh.kidus.agentdesk
 - scrollUntilVisible: { element: "(Claude Code on ${MACHINE}-box, )?Connected .*, via CI boxes, .*", direction: DOWN, timeout: 60000 }
 - takeScreenshot: via-key
 - scrollUntilVisible: { element: "Manage install keys", direction: DOWN, timeout: 60000 }
+- runFlow: steps/to-end.yaml
 - tapOn: "Manage install keys"
 
 # Without the switch, the key goes and its machine stays (AC-3.2).
@@ -195,6 +198,7 @@ appId: sh.kidus.agentdesk
 - takeScreenshot: machine-disconnected
 - tapOn: "Settings"
 - scrollUntilVisible: { element: "Manage install keys", direction: DOWN, timeout: 60000 }
+- runFlow: steps/to-end.yaml
 - tapOn: "Manage install keys"
 
 # With the switch, the key's machine goes too. The key has also expired.
