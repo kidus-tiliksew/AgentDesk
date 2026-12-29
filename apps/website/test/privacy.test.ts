@@ -40,7 +40,7 @@ describe("operator and contact (AC-3.1)", () => {
   });
 
   test("shows the effective date and how changes are published", () => {
-    expect(text()).toContain("Effective 4 November 2026");
+    expect(text()).toContain("Effective 29 December 2026");
     expect(text()).toContain("published on this page with a new effective date");
   });
 });
@@ -82,7 +82,7 @@ describe("content", () => {
       "host name",
       "device name, push token, and time zone",
       "notification rules and settings",
-      "only to show it to you",
+      "only to show it to you, to send you setup emails",
     ]) {
       expect(body, phrase).toContain(phrase);
     }
@@ -90,7 +90,7 @@ describe("content", () => {
 
   test("excepts the account identifier and email address shared for analytics (AC-3.2)", () => {
     expect(text()).toContain(
-      "uses this data only to show it to you and to deliver your notifications, apart from the account identifier and email address it shares with PostHog",
+      "uses this data only to show it to you, to send you setup emails, and to deliver your notifications, apart from the account identifier and email address it shares with PostHog",
     );
   });
 
@@ -111,6 +111,7 @@ describe("content", () => {
       "Expo, Apple, and Google",
       "Cloudflare",
       "PostHog",
+      "Resend",
       "Vercel",
       "GitHub",
     ]);
@@ -130,6 +131,11 @@ describe("content", () => {
       "App usage, your account identifier and email address, and whether your account has a connected Mac app, as Analytics describes below.",
     );
     expect(text()).not.toContain("Anonymous app usage");
+  });
+
+  test("states what Resend receives and why (AC-3.4)", () => {
+    const row = html.match(/<th scope="row">Resend<\/th>\s*<td>([^<]*)<\/td>/);
+    expect(row?.[1]).toBe("Your email address to send setup instructions.");
   });
 
   test("identifies signed-in usage and keeps pre-sign-in events unidentified (AC-3.5)", () => {

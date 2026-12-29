@@ -46,6 +46,7 @@ const providers = [
     receives:
       "App usage, your account identifier and email address, and whether your account has a connected Mac app, as Analytics describes below.",
   },
+  { name: "Resend", receives: "Your email address to send setup instructions." },
   { name: "Vercel", receives: "Requests to this website." },
   { name: "GitHub", receives: "Downloads of the AgentDesk installer." },
 ];
@@ -95,10 +96,10 @@ const providers = [
         <li>Your notification rules and settings.</li>
       </ul>
       <p>
-        AgentDesk uses this data only to show it to you and to deliver your notifications, apart
-        from the account identifier and email address it shares with PostHog, as Analytics describes
-        below. Connection tokens are stored only as SHA-256 hashes. AgentDesk does not store your IP
-        address.
+        AgentDesk uses this data only to show it to you, to send you setup emails, and to deliver
+        your notifications, apart from the account identifier and email address it shares with
+        PostHog, as Analytics describes below. Connection tokens are stored only as SHA-256 hashes.
+        AgentDesk does not store your IP address.
       </p>
     </section>
 
