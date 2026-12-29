@@ -138,6 +138,9 @@ appId: sh.kidus.agentdesk
 
 # Each connection names its key (AC-3.3).
 - runFlow: steps/go-back.yaml
+# The list keeps the scroll position from the way to Manage install keys.
+- extendedWaitUntil: { visible: "Manage install keys", timeout: 15000 }
+- runFlow: steps/to-top.yaml
 - extendedWaitUntil: { visible: "Cursor on ${MACHINE}-sandbox.*", timeout: 15000 }
 - assertVisible: { text: "(Cursor on ${MACHINE}-sandbox, )?Connected .*, via Sandboxes, .*", label: "connections: via a key" }
 - scrollUntilVisible: { element: "(Claude Code on ${MACHINE}-box, )?Connected .*, via CI boxes, .*", direction: DOWN, timeout: 60000 }
@@ -175,6 +178,8 @@ appId: sh.kidus.agentdesk
 - runScript: { file: steps/tell.js, env: { STEP: "idle" } }
 - extendedWaitUntil: { visible: "(Install key Sandboxes, )?Cursor.*0 of 10 machines connected.*", timeout: 15000 }
 - runFlow: steps/go-back.yaml
+- extendedWaitUntil: { visible: "Manage install keys", timeout: 15000 }
+- runFlow: steps/to-top.yaml
 - extendedWaitUntil: { visible: "Claude Code on ${MACHINE}-box.*", timeout: 15000 }
 - assertNotVisible: { text: "Cursor on ${MACHINE}-sandbox.*", label: "connections: idle connection leaves" }
 - tapOn: "Inbox.*"
