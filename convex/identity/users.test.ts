@@ -1,11 +1,22 @@
 import { convexTest } from "convex-test";
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { modules } from "../lib/test.modules";
 import schema from "../schema";
 import { ensureUser, getUserByClerkId } from "./users";
 
 const identity = { subject: "user_a", email: "a@example.com" };
 const unauthenticated = { data: { code: "unauthenticated" } };
+
+// Fake timers keep the scheduled welcome email from running, and the blank key
+// keeps it offline when a developer's shell has one.
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubEnv("RESEND_API_KEY", "");
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
 
 describe("getUserByClerkId", () => {
   test("returns the active row", async () => {

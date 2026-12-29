@@ -49,6 +49,7 @@ const OWNED_TABLES = [
   "credentials",
   "installKeys",
   "codeAttempts",
+  "setupEmailSends",
 ] as const;
 
 beforeEach(() => {
@@ -81,8 +82,8 @@ type Seeded = {
 // install with one queued push, an agent session with status history, a
 // pending decision with an expiry job and its routed event, a settled
 // decision, a rule, a settings row, a digest, an approved sign-in request,
-// a wrong-code attempt, and an ephemeral install key with one enrolled
-// connection.
+// a wrong-code attempt, a setup email send record, and an ephemeral install
+// key with one enrolled connection.
 async function seed(
   t: Setup["t"],
   userId: Id<"users">,
@@ -185,6 +186,7 @@ async function seed(
       expiresAt: START + 10 * MINUTE,
     });
     await ctx.db.insert("codeAttempts", { userId, at: START });
+    await ctx.db.insert("setupEmailSends", { userId, sentAt: START });
   });
   return {
     installKeySecret,
@@ -594,6 +596,29 @@ describe("purge", () => {
       expect(deleted).toBeLessThanOrEqual(PURGE_BATCH + 1);
     }
     expect(await owned(t, userA, a)).toMatchObject({ installKeys: 0, users: 0 });
+    expect(await owned(t, userB, b)).toEqual(beforeB);
+  });
+
+  test("deletes more setup email send records than one batch holds in bounded batches", async () => {
+    const { t, userA, userB, asA, a, b } = await seedBoth();
+    await t.run(async (ctx) => {
+      await ctx.db.patch("users", userA, {
+        setupEmailAttempts: [{ id: "in-flight", sentBy: START + MINUTE }],
+      });
+      for (let i = 0; i < PURGE_BATCH + 50; i++) {
+        await ctx.db.insert("setupEmailSends", { userId: userA, sentAt: START + i });
+      }
+    });
+    const beforeB = await owned(t, userB, b);
+    await asA.mutation(identity.accountDeletion.deleteAccount, {});
+
+    const batches = await runPurge(t, "user_a");
+
+    expect(batches.length).toBeGreaterThanOrEqual(2);
+    for (const deleted of batches) {
+      expect(deleted).toBeLessThanOrEqual(PURGE_BATCH + 1);
+    }
+    expect(await owned(t, userA, a)).toMatchObject({ setupEmailSends: 0, users: 0 });
     expect(await owned(t, userB, b)).toEqual(beforeB);
   });
 

@@ -61,8 +61,8 @@ type Phase = Doc<"accountDeletions">["phase"];
 const PHASES: readonly Phase[] = ["decisions", "agents", "notifications", "identity", "verify"];
 
 // Identity's own rows: credentials, install keys, the short-code sign-in
-// requests the account approved, and its wrong-code attempts. Requests the
-// account never approved carry no `userId` and stay.
+// requests the account approved, its wrong-code attempts, and its setup email
+// send records. Requests the account never approved carry no `userId` and stay.
 async function purgeIdentity(
   ctx: Pick<MutationCtx, "db">,
   userId: Id<"users">,
@@ -106,6 +106,16 @@ async function purgeIdentity(
       await ctx.db.delete("codeAttempts", row._id);
     }
     deleted += attempts.length;
+  }
+  if (deleted < budget) {
+    const sends = await ctx.db
+      .query("setupEmailSends")
+      .withIndex("by_user_sent", (q) => q.eq("userId", userId))
+      .take(budget - deleted);
+    for (const row of sends) {
+      await ctx.db.delete("setupEmailSends", row._id);
+    }
+    deleted += sends.length;
   }
   return { deleted, done: deleted < budget };
 }
