@@ -194,17 +194,20 @@ export const attemptEmail = internalQuery({
 });
 
 // Ends an attempt: clears its guard and, when Resend accepted the email, counts
-// the send. It writes nothing once deletion has started, so it adds no row the
-// purge has passed, and nothing for an attempt that no longer holds the guard.
+// the send. An attempt that finishes after its guard expired still counts, and
+// leaves a newer attempt's guard alone. It writes nothing once deletion has
+// started, so it adds no row the purge has passed.
 export const finishSend = internalMutation({
   args: { userId: v.id("users"), attemptId: v.string(), sent: v.boolean() },
   returns: v.null(),
   handler: async (ctx, { userId, attemptId, sent }): Promise<null> => {
     const user = await ctx.db.get("users", userId);
-    if (!isActive(user) || user.setupEmailAttempt?.id !== attemptId) {
+    if (!isActive(user)) {
       return null;
     }
-    await ctx.db.patch("users", userId, { setupEmailAttempt: undefined });
+    if (user.setupEmailAttempt?.id === attemptId) {
+      await ctx.db.patch("users", userId, { setupEmailAttempt: undefined });
+    }
     if (sent) {
       await ctx.db.insert("setupEmailSends", { userId, sentAt: Date.now() });
     }

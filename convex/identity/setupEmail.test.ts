@@ -366,7 +366,7 @@ describe("sendSetupEmail", () => {
     expect(await send(asA)).toMatchObject({ status: "sent" });
   });
 
-  test("an attempt that lost its guard neither sends nor changes the newer attempt", async () => {
+  test("an attempt that lost its guard does not send", async () => {
     const { t, userA } = await setup();
     const newer = { id: "newer", expiresAt: START + GUARD_MS };
     await patchUser(t, userA, { setupEmailAttempt: newer });
@@ -374,10 +374,41 @@ describe("sendSetupEmail", () => {
     expect(
       await t.query(identity.setupEmail.attemptEmail, { userId: userA, attemptId: "older" }),
     ).toBeNull();
+  });
+
+  test("an accepted email counts even when it finishes after a newer attempt took the guard", async () => {
+    const { t, userA, asA } = await setup();
+    const older = holdFetch();
+    const first = send(asA);
+    await older.reached;
+    vi.setSystemTime(START + GUARD_MS);
+    const newer = holdFetch();
+    const second = send(asA);
+    await newer.reached;
+    const newerGuard = await guard(t, userA);
+
+    older.settle(new Response("{}"));
+
+    expect(await first).toMatchObject({ status: "sent" });
+    expect(await sends(t, userA)).toEqual([START + GUARD_MS]);
+    expect(newerGuard).not.toBeNull();
+    expect(await guard(t, userA)).toEqual(newerGuard);
+
+    newer.settle(new Response("{}"));
+    expect(await second).toMatchObject({ status: "sent" });
+    expect(await sends(t, userA)).toHaveLength(2);
+    expect(await guard(t, userA)).toBeNull();
+  });
+
+  test("a failed attempt that finishes late changes nothing", async () => {
+    const { t, userA } = await setup();
+    const newer = { id: "newer", expiresAt: START + GUARD_MS };
+    await patchUser(t, userA, { setupEmailAttempt: newer });
+
     await t.mutation(identity.setupEmail.finishSend, {
       userId: userA,
       attemptId: "older",
-      sent: true,
+      sent: false,
     });
 
     expect(await guard(t, userA)).toEqual(newer);
