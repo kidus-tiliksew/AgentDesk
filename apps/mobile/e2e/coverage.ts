@@ -130,6 +130,7 @@ export const COVERAGE: Coverage[] = [
     "See the last machine go": "inbox: no machine",
     "Read how to set up a machine": "inbox: setup guidance",
     "Copy the installer command": "inbox: copy the installer command",
+    "Email the setup instructions without an email service": "inbox: setup email unavailable",
   }),
   ...covered(INBOX, "answers", { "Approve from a card": "inbox: approve from a card" }),
   ...covered(INBOX, "outcomes", {
@@ -142,6 +143,7 @@ export const COVERAGE: Coverage[] = [
   ...impossible(INBOX, {
     "Try again when the inbox could not load": NEVER_FAILS,
     "Share the setup instructions": SHARE_SHEET,
+    "Email the setup instructions, or ask again too soon": NO_EMAIL,
   }),
 
   ...covered(DECISION, "answers", {
@@ -321,6 +323,7 @@ export const COVERAGE: Coverage[] = [
   ...covered(CONNECTIONS, "keys", {
     "Open it without a machine": "connections: empty",
     "Read how to set up a machine": "connections: setup guidance",
+    "Copy the installer command": "connections: copy the installer command",
     "Email the setup instructions without an email service": "connections: setup email unavailable",
     "Open the install keys": "connections: open install keys",
     "Read which key made a connection": "connections: via a key",
@@ -344,6 +347,7 @@ export const COVERAGE: Coverage[] = [
   ...covered(ADD_MACHINE, "machines", {
     "Read how to set up a machine": "add machine: setup helper",
     "Copy the installer command": "add machine: copy the installer command",
+    "Email the setup instructions without an email service": "add machine: setup email unavailable",
     "See the setup helper go with a found request": "add machine: setup helper hides",
     "See the setup helper return with another code": "add machine: setup helper returns",
     "Enter a code that is too short": "add machine: code too short",
@@ -362,6 +366,7 @@ export const COVERAGE: Coverage[] = [
   ...impossible(ADD_MACHINE, {
     "Try a failed lookup, approval, or refusal again": NEVER_FAILS,
     "Share the setup instructions": SHARE_SHEET,
+    "Email the setup instructions, or ask again too soon": NO_EMAIL,
   }),
 
   ...covered(INSTALL_KEYS, "keys", {

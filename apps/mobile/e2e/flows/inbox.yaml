@@ -106,6 +106,8 @@ appId: sh.kidus.agentdesk
 - takeScreenshot: first-machine
 - tapOn: "Copy"
 - extendedWaitUntil: { visible: "Copied", timeout: 10000, label: "inbox: copy the installer command" }
+- tapOn: "Email me"
+- scrollUntilVisible: { element: "Setup email is unavailable right now\\. Copy or share the command instead\\.", direction: DOWN, label: "inbox: setup email unavailable", timeout: 60000 }
 - launchApp: { stopApp: true }
 - extendedWaitUntil: { visible: "Connect your first machine", timeout: 60000 }
 - runFlow: steps/to-end.yaml

@@ -12,8 +12,9 @@ appId: sh.kidus.agentdesk
 # email key, so it sends nothing and the app says so.
 - assertVisible: "curl -fsSL https://agentdesk\\.kidus\\.sh/install \\| sh"
 - assertVisible: "Works with Claude Code, Codex, Cursor, and Antigravity on macOS and Linux\\."
-- assertVisible: "Copy"
 - assertVisible: { text: "Share", label: "connections: setup guidance" }
+- tapOn: "Copy"
+- extendedWaitUntil: { visible: "Copied", timeout: 10000, label: "connections: copy the installer command" }
 - tapOn: "Email me"
 - scrollUntilVisible: { element: "Setup email is unavailable right now\\. Copy or share the command instead\\.", direction: DOWN, label: "connections: setup email unavailable", timeout: 60000 }
 - takeScreenshot: setup-email-unavailable
