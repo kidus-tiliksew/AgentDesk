@@ -7,6 +7,16 @@ appId: sh.kidus.agentdesk
 - extendedWaitUntil: { visible: "Connections.*", timeout: 15000 }
 - tapOn: "Connections.*"
 - extendedWaitUntil: { visible: "No machines connected", timeout: 20000, label: "connections: empty" }
+
+# The setup guidance (req-mobile-app AC-9.1, AC-9.5). The private backend has no
+# email key, so it sends nothing and the app says so.
+- assertVisible: "curl -fsSL https://agentdesk\\.kidus\\.sh/install \\| sh"
+- assertVisible: "Works with Claude Code, Codex, Cursor, and Antigravity on macOS and Linux\\."
+- assertVisible: "Copy"
+- assertVisible: { text: "Share", label: "connections: setup guidance" }
+- tapOn: "Email me"
+- scrollUntilVisible: { element: "Setup email is unavailable right now\\. Copy or share the command instead\\.", direction: DOWN, label: "connections: setup email unavailable", timeout: 60000 }
+- takeScreenshot: setup-email-unavailable
 - scrollUntilVisible: { element: "Manage install keys", direction: DOWN, timeout: 60000 }
 - assertVisible: "No install keys"
 - tapOn: "Manage install keys"

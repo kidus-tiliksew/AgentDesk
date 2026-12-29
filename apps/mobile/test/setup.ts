@@ -97,6 +97,14 @@ jest.mock("convex/react", () => {
       }
       throw new Error(`Unexpected mutation ${name}`);
     },
+    // Only the setup email is an action the app calls.
+    useAction: (reference: unknown) => {
+      const name = getFunctionName(reference);
+      if (name === "identity/setupEmail:sendSetupEmail") {
+        return fakes.sendSetupEmail;
+      }
+      throw new Error(`Unexpected action ${name}`);
+    },
     useQuery: (reference: unknown, args: unknown = {}) => {
       useSyncExternalStore(fakes.queries.subscribe, fakes.queries.get);
       if (args === "skip") {

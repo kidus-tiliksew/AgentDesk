@@ -5,7 +5,7 @@ import { AccessibilityInfo, AppState, Dimensions } from "react-native";
 import { checkLookup, cleanCodeInput, normalizeCode } from "../src/add-machine";
 import { haptic } from "../src/haptics";
 import { deferred, loading, push, setQuery, signInAs } from "./fakes";
-import { renderApp } from "./render";
+import { expectMachineSetup, expectNoMachineSetup, renderApp } from "./render";
 
 // component-mobile-app §Screens: settings/add-machine takes the installer's
 // code, shows the requesting machine and its harnesses, and approves or
@@ -853,4 +853,63 @@ describe("add machine lock window", () => {
     expect(input()).toHaveProp("editable", true);
     expect(mockLookup).toHaveBeenCalledTimes(1);
   });
+});
+
+// req-mobile-app AC-9.2: the setup helper shows during code entry alone.
+describe("add machine setup helper", () => {
+  const HELPER = "Need the installer?";
+
+  function expectHelper() {
+    expect(screen.getByRole("header", { name: HELPER })).toBeOnTheScreen();
+    expectMachineSetup();
+  }
+
+  function expectNoHelper() {
+    expect(screen.queryByText(HELPER)).not.toBeOnTheScreen();
+    expectNoMachineSetup();
+  }
+
+  test("shows below code entry and leaves the code alone", async () => {
+    await openAddMachine();
+    expectHelper();
+
+    fireEvent.changeText(input(), "abcd-efgh");
+    await press("Copy");
+
+    expect(input()).toHaveProp("value", "ABCDEFGH");
+    expect(button("Find machine")).toBeEnabled();
+    expect(mockLookup).not.toHaveBeenCalled();
+  });
+
+  test.each(["not_found", "expired", "locked"])("stays after a %s lookup", async (status) => {
+    mockLookup.mockResolvedValueOnce({ status });
+    await openAddMachine();
+    fireEvent.changeText(input(), "abcd-efgh");
+
+    await press("Find machine");
+
+    expectHelper();
+  });
+
+  test("hides once a request is found and returns with Use another code", async () => {
+    await openFound();
+    expectNoHelper();
+
+    await press("Use another code");
+
+    expectHelper();
+  });
+
+  test.each(["Approve", "Decline"])(
+    "stays hidden after %s and returns with Enter another code",
+    async (action) => {
+      await openFound();
+      await press(action);
+      expectNoHelper();
+
+      await press("Enter another code");
+
+      expectHelper();
+    },
+  );
 });

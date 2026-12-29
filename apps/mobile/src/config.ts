@@ -22,6 +22,10 @@ export const DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com";
 // and sign-in open it in an in-app browser sheet (component-mobile-app §Screens).
 export const PRIVACY_POLICY_URL = "https://agentdesk.kidus.sh/privacy";
 
+// The installer command as the website, the setup email, and the install script
+// give it (req-mobile-app AC-9.1).
+export const INSTALL_COMMAND = "curl -fsSL https://agentdesk.kidus.sh/install | sh";
+
 export type ConfigResult = { ok: true; config: AppConfig } | { ok: false; missing: string[] };
 
 type PublicEnv = {

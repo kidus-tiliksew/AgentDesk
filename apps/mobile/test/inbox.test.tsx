@@ -8,7 +8,15 @@ import { HOLD_MS } from "../src/inbox-undo";
 import { themes } from "../src/theme";
 import { agent, decision } from "./data";
 import { answerDecision, loading, queryCalls, setQuery, signInAs } from "./fakes";
-import { findInbox, findLargeTitle, pressTab, queryLargeTitle, renderApp } from "./render";
+import {
+  expectMachineSetup,
+  expectNoMachineSetup,
+  findInbox,
+  findLargeTitle,
+  pressTab,
+  queryLargeTitle,
+  renderApp,
+} from "./render";
 
 const listPending = "decisions/app:listPending";
 const liveAgents = "agents/app:liveAgents";
@@ -397,6 +405,7 @@ describe("empty inbox", () => {
     await openInbox();
 
     expect(screen.getByText("All caught up")).toBeOnTheScreen();
+    expectNoMachineSetup();
     expect(screen.queryByRole("header", { name: "Needs you" })).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "All topics" })).not.toBeOnTheScreen();
     expect(queryCalls).toContainEqual({ name: listConnections, args: {} });
@@ -409,9 +418,10 @@ describe("empty inbox", () => {
     expect(screen.getByText("Connect your first machine")).toBeOnTheScreen();
     expect(
       screen.getByText(
-        "Run the AgentDesk installer on the computer where your agents run. It shows a code you approve here.",
+        "Run this command in a terminal on the computer where your agents run. It shows a code you approve here.",
       ),
     ).toBeOnTheScreen();
+    expectMachineSetup();
     expect(screen.queryByText("All caught up")).not.toBeOnTheScreen();
 
     fireEvent.press(screen.getByRole("button", { name: "Enter installer code" }));
@@ -435,6 +445,7 @@ describe("empty inbox", () => {
 
     expect(screen.getByLabelText("Loading inbox")).toBeOnTheScreen();
     expect(screen.queryByText("All caught up")).not.toBeOnTheScreen();
+    expectNoMachineSetup();
 
     act(() => setQuery(listConnections, [laptop]));
 
@@ -450,6 +461,7 @@ describe("empty inbox", () => {
     act(() => setQuery(listConnections, [laptop]));
 
     expect(screen.getByText("All caught up")).toBeOnTheScreen();
+    expectNoMachineSetup();
   });
 
   test("a failed connections read falls back to all caught up, not a failed inbox", async () => {
@@ -459,6 +471,7 @@ describe("empty inbox", () => {
 
     expect(await screen.findByText("All caught up")).toBeOnTheScreen();
     expect(screen.queryByText("Could not load your inbox.")).not.toBeOnTheScreen();
+    expectNoMachineSetup();
   });
 
   test("reads connections only when the inbox is empty", async () => {
@@ -466,6 +479,7 @@ describe("empty inbox", () => {
     await openInbox();
 
     expect(queryCalls.map((call) => call.name)).not.toContain(listConnections);
+    expectNoMachineSetup();
   });
 });
 

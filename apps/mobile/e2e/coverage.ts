@@ -43,6 +43,11 @@ const SECOND_PHONE =
 const NEVER_FAILS =
   "The Convex client waits and reconnects when the backend is out of reach, so the screen keeps loading and no person can cause this failure. Jest covers it.";
 
+const SHARE_SHEET =
+  "The share sheet belongs to the phone and differs between platforms and versions, so no check can read it. The flows check that the button shows, and Jest covers what it shares.";
+const NO_EMAIL =
+  "The private backend has no email key, so it sends no setup email and never counts one toward the limits. Jest covers it.";
+
 const covered = (route: string, flow: FlowName, rows: Record<string, string>): Coverage[] =>
   Object.entries(rows).map(([action, check]) => ({ route, action, flow, check }));
 const impossible = (route: string, rows: Record<string, string>): Coverage[] =>
@@ -123,6 +128,8 @@ export const COVERAGE: Coverage[] = [
     "Open a decision": "inbox: open a decision",
     "See everything settle": "inbox: everything settles",
     "See the last machine go": "inbox: no machine",
+    "Read how to set up a machine": "inbox: setup guidance",
+    "Copy the installer command": "inbox: copy the installer command",
   }),
   ...covered(INBOX, "answers", { "Approve from a card": "inbox: approve from a card" }),
   ...covered(INBOX, "outcomes", {
@@ -132,7 +139,10 @@ export const COVERAGE: Coverage[] = [
     "See an agent go when its machine goes quiet": "inbox: idle agent leaves",
     "See an agent go when its key disconnects it": "inbox: disconnected agent leaves",
   }),
-  ...impossible(INBOX, { "Try again when the inbox could not load": NEVER_FAILS }),
+  ...impossible(INBOX, {
+    "Try again when the inbox could not load": NEVER_FAILS,
+    "Share the setup instructions": SHARE_SHEET,
+  }),
 
   ...covered(DECISION, "answers", {
     "Read a Markdown body": "decision: Markdown body",
@@ -310,6 +320,8 @@ export const COVERAGE: Coverage[] = [
   }),
   ...covered(CONNECTIONS, "keys", {
     "Open it without a machine": "connections: empty",
+    "Read how to set up a machine": "connections: setup guidance",
+    "Email the setup instructions without an email service": "connections: setup email unavailable",
     "Open the install keys": "connections: open install keys",
     "Read which key made a connection": "connections: via a key",
     "See an idle connection go": "connections: idle connection leaves",
@@ -324,10 +336,16 @@ export const COVERAGE: Coverage[] = [
   ...impossible(CONNECTIONS, {
     "Try again when the connections or keys could not load": NEVER_FAILS,
     "Try a failed revocation again": NEVER_FAILS,
+    "Share the setup instructions": SHARE_SHEET,
+    "Email the setup instructions, or ask again too soon": NO_EMAIL,
   }),
 
   ...covered(ADD_MACHINE, "pair", { "Approve one harness": "add machine: approve" }),
   ...covered(ADD_MACHINE, "machines", {
+    "Read how to set up a machine": "add machine: setup helper",
+    "Copy the installer command": "add machine: copy the installer command",
+    "See the setup helper go with a found request": "add machine: setup helper hides",
+    "See the setup helper return with another code": "add machine: setup helper returns",
     "Enter a code that is too short": "add machine: code too short",
     "Enter an unknown code": "add machine: unknown code",
     "Correct the code": "add machine: correct the code",
@@ -341,7 +359,10 @@ export const COVERAGE: Coverage[] = [
     "Enter a code after five wrong ones": "add machine: locked",
     "Enter a code after the lock ends": "add machine: lock ends",
   }),
-  ...impossible(ADD_MACHINE, { "Try a failed lookup, approval, or refusal again": NEVER_FAILS }),
+  ...impossible(ADD_MACHINE, {
+    "Try a failed lookup, approval, or refusal again": NEVER_FAILS,
+    "Share the setup instructions": SHARE_SHEET,
+  }),
 
   ...covered(INSTALL_KEYS, "keys", {
     "Create with values outside the limits": "install keys: field limits",

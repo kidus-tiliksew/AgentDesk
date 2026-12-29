@@ -104,3 +104,26 @@ export function pressTab(label: string) {
     },
   });
 }
+
+// The installer command as req-mobile-app AC-9.1 gives it, written out so that
+// a change to the app's constant fails the tests.
+export const INSTALLER = "curl -fsSL https://agentdesk.kidus.sh/install | sh";
+
+// The command, the four harness names, and the three actions
+// (component-mobile-app §Screens, Machine setup guidance).
+export function expectMachineSetup() {
+  expect(screen.getByText(INSTALLER)).toHaveProp("selectable", true);
+  expect(
+    screen.getByText("Works with Claude Code, Codex, Cursor, and Antigravity on macOS and Linux."),
+  ).toBeOnTheScreen();
+  for (const name of ["Copy", "Share", "Email me"]) {
+    expect(screen.getByRole("button", { name })).toBeEnabled();
+  }
+}
+
+export function expectNoMachineSetup() {
+  expect(screen.queryByText(INSTALLER)).not.toBeOnTheScreen();
+  for (const name of ["Copy", "Share", "Email me"]) {
+    expect(screen.queryByRole("button", { name })).not.toBeOnTheScreen();
+  }
+}
