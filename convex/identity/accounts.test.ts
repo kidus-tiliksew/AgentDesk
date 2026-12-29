@@ -43,13 +43,13 @@ describe("ensureAccount", () => {
     expect(await t.run((ctx) => ctx.db.query("users").collect())).toHaveLength(1);
   });
 
-  test("leaves the private setup email guard out of the result", async () => {
+  test("leaves the private setup email attempts out of the result", async () => {
     const t = convexTest(schema, modules).withIdentity(asUserA);
     await t.run((ctx) =>
       ctx.db.insert("users", {
         clerkUserId: "user_a",
         email: "a@example.com",
-        setupEmailAttempt: { id: "attempt", expiresAt: 1 },
+        setupEmailAttempts: [{ id: "attempt", reservedUntil: 1 }],
       }),
     );
 

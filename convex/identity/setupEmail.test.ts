@@ -1,11 +1,11 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { modules } from "../lib/test.modules";
 import schema from "../schema";
 import { HARNESSES } from "./harnesses";
 import { identity } from "./refs";
-import { DEFAULT_FROM, FETCH_TIMEOUT_MS, GUARD_MS } from "./setupEmail";
+import { DEFAULT_FROM, deliver, FETCH_TIMEOUT_MS, RESERVATION_MS } from "./setupEmail";
 
 // component-identity §Setup email: when the welcome email is scheduled, the
 // request Resend receives, the on-demand limits, and the accounts that get no
@@ -75,13 +75,22 @@ const sends = (t: T, userId: Id<"users">) =>
         .collect()
     ).map((row) => row.sentAt),
   );
-const guard = (t: T, userId: Id<"users">) =>
-  t.run(async (ctx) => (await ctx.db.get("users", userId))?.setupEmailAttempt ?? null);
+const attempts = (t: T, userId: Id<"users">) =>
+  t.run(async (ctx) => (await ctx.db.get("users", userId))?.setupEmailAttempts ?? []);
 const patchUser = (
   t: T,
   userId: Id<"users">,
-  fields: { deletingAt?: number; setupEmailAttempt?: { id: string; expiresAt: number } },
+  fields: Partial<Pick<Doc<"users">, "deletingAt" | "setupEmailAttempts">>,
 ) => t.run((ctx) => ctx.db.patch("users", userId, fields));
+
+// The steps of sendSetupEmail, for tests that delay or drop one of them.
+const reserve = (as: Caller, attemptId: string) =>
+  as.mutation(identity.setupEmail.reserveSend, { attemptId, configured: true });
+const start = (t: T, userId: Id<"users">, attemptId: string) =>
+  t.mutation(identity.setupEmail.startSend, { userId, attemptId });
+const finish = (t: T, userId: Id<"users">, attemptId: string, acceptedAt: number | null) =>
+  t.mutation(identity.setupEmail.finishSend, { userId, attemptId, acceptedAt });
+
 const addSends = (t: T, userId: Id<"users">, times: number[]) =>
   t.run(async (ctx) => {
     for (const sentAt of times) {
@@ -195,7 +204,7 @@ describe("the welcome email", () => {
     expect(text).not.toContain(userA);
     expect(text).not.toContain(EMAIL);
     expect(await sends(t, userA)).toEqual([]);
-    expect(await guard(t, userA)).toBeNull();
+    expect(await attempts(t, userA)).toEqual([]);
 
     // The first on-demand request passes at once and sends the same content.
     expect(await send(asA)).toEqual({ status: "sent", email: EMAIL });
@@ -267,7 +276,7 @@ describe("sendSetupEmail", () => {
 
     expect(request().body).toMatchObject({ from: DEFAULT_FROM, to: EMAIL });
     expect(await sends(t, userA)).toEqual([START]);
-    expect(await guard(t, userA)).toBeNull();
+    expect(await attempts(t, userA)).toEqual([]);
     expectLogs();
   });
 
@@ -347,7 +356,8 @@ describe("sendSetupEmail", () => {
     vi.setSystemTime(START + 5 * SECOND);
     expect(await send(asA)).toEqual({
       status: "rate_limited",
-      retryAfterSeconds: (GUARD_MS - 5 * SECOND) / SECOND,
+      // Resend can accept the first email until 10 seconds, and the cooldown follows.
+      retryAfterSeconds: 65,
     });
     held.settle(new Response("{}"));
 
@@ -357,74 +367,156 @@ describe("sendSetupEmail", () => {
     expect(await sends(t, userA)).toEqual([START + 5 * SECOND]);
   });
 
-  test("a guard left by an attempt that never finished expires", async () => {
+  test("a reservation whose request stopped before the provider call expires at no charge", async () => {
     const { t, userA, asA } = await setup();
-    await patchUser(t, userA, { setupEmailAttempt: { id: "lost", expiresAt: START + 1 } });
+    await reserve(asA, "lost");
+    vi.setSystemTime(START + RESERVATION_MS - 1);
     expect(await send(asA)).toEqual({ status: "rate_limited", retryAfterSeconds: 1 });
 
-    vi.setSystemTime(START + 1);
+    vi.setSystemTime(START + RESERVATION_MS);
+    expect(await start(t, userA, "lost")).toEqual({ status: "expired" });
+    expect(await send(asA)).toMatchObject({ status: "sent" });
+    expect(await sends(t, userA)).toEqual([START + RESERVATION_MS]);
+  });
+
+  test("an accepted email whose record is late still holds the cooldown", async () => {
+    const { t, userA, asA } = await setup();
+    await reserve(asA, "slow");
+    expect(await start(t, userA, "slow")).toEqual({
+      status: "ready",
+      email: EMAIL,
+      sentBy: START + FETCH_TIMEOUT_MS,
+    });
+
+    // Resend accepts the email at 1 second, and the record waits past the
+    // reservation time and the cooldown.
+    vi.setSystemTime(START + RESERVATION_MS + SECOND);
+    expect(await send(asA)).toEqual({ status: "rate_limited", retryAfterSeconds: 39 });
+    vi.setSystemTime(START + FETCH_TIMEOUT_MS + 60 * SECOND - 1);
+    expect(await send(asA)).toEqual({ status: "rate_limited", retryAfterSeconds: 1 });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    vi.setSystemTime(START + FETCH_TIMEOUT_MS + 60 * SECOND);
+    const held = holdFetch();
+    const next = send(asA);
+    await held.reached;
+    const pending = await attempts(t, userA);
+    expect(pending.map((attempt) => attempt.id)).toEqual(["slow", expect.any(String)]);
+
+    // The late record carries the time of acceptance and leaves the newer
+    // attempt alone.
+    await finish(t, userA, "slow", START + SECOND);
+    expect(await sends(t, userA)).toEqual([START + SECOND]);
+    expect(await attempts(t, userA)).toEqual(pending.slice(1));
+
+    held.settle(new Response("{}"));
+    expect(await next).toMatchObject({ status: "sent" });
+    expect(await attempts(t, userA)).toEqual([]);
+  });
+
+  test("an accepted email whose record is late still holds the fifth place in the hour", async () => {
+    const { t, userA, asA } = await setup();
+    const oldest = START - 50 * MINUTE;
+    await addSends(t, userA, [
+      oldest,
+      START - 40 * MINUTE,
+      START - 30 * MINUTE,
+      START - 20 * MINUTE,
+    ]);
+    await reserve(asA, "slow");
+    await start(t, userA, "slow");
+
+    vi.setSystemTime(START + 2 * MINUTE);
+    expect(await send(asA)).toEqual({ status: "rate_limited", retryAfterSeconds: 8 * 60 });
+    await finish(t, userA, "slow", START + SECOND);
+    expect(await send(asA)).toEqual({ status: "rate_limited", retryAfterSeconds: 8 * 60 });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    vi.setSystemTime(oldest + HOUR);
     expect(await send(asA)).toMatchObject({ status: "sent" });
   });
 
-  test("an attempt that lost its guard does not send", async () => {
-    const { t, userA } = await setup();
-    const newer = { id: "newer", expiresAt: START + GUARD_MS };
-    await patchUser(t, userA, { setupEmailAttempt: newer });
-
-    expect(
-      await t.query(identity.setupEmail.attemptEmail, { userId: userA, attemptId: "older" }),
-    ).toBeNull();
-  });
-
-  test("an accepted email counts even when it finishes after a newer attempt took the guard", async () => {
+  test("a late failure frees the place that its attempt held", async () => {
     const { t, userA, asA } = await setup();
-    const older = holdFetch();
-    const first = send(asA);
-    await older.reached;
-    vi.setSystemTime(START + GUARD_MS);
-    const newer = holdFetch();
-    const second = send(asA);
-    await newer.reached;
-    const newerGuard = await guard(t, userA);
+    await addSends(
+      t,
+      userA,
+      [40, 30, 20, 10].map((minutes) => START - minutes * MINUTE),
+    );
+    await reserve(asA, "slow");
+    await start(t, userA, "slow");
+    vi.setSystemTime(START + 2 * MINUTE);
+    expect(await send(asA)).toMatchObject({ status: "rate_limited" });
 
-    older.settle(new Response("{}"));
+    await finish(t, userA, "slow", null);
 
-    expect(await first).toMatchObject({ status: "sent" });
-    expect(await sends(t, userA)).toEqual([START + GUARD_MS]);
-    expect(newerGuard).not.toBeNull();
-    expect(await guard(t, userA)).toEqual(newerGuard);
-
-    newer.settle(new Response("{}"));
-    expect(await second).toMatchObject({ status: "sent" });
-    expect(await sends(t, userA)).toHaveLength(2);
-    expect(await guard(t, userA)).toBeNull();
+    expect(await sends(t, userA)).toHaveLength(4);
+    expect(await send(asA)).toMatchObject({ status: "sent" });
   });
 
-  test("a failed attempt that finishes late changes nothing", async () => {
-    const { t, userA } = await setup();
-    const newer = { id: "newer", expiresAt: START + GUARD_MS };
-    await patchUser(t, userA, { setupEmailAttempt: newer });
+  test("an attempt that never reports its outcome stops counting after an hour", async () => {
+    const { t, userA, asA } = await setup();
+    await addSends(
+      t,
+      userA,
+      [10, 20, 30, 40].map((minutes) => START + minutes * MINUTE),
+    );
+    await patchUser(t, userA, { setupEmailAttempts: [{ id: "lost", sentBy: START }] });
 
-    await t.mutation(identity.setupEmail.finishSend, {
-      userId: userA,
-      attemptId: "older",
-      sent: false,
-    });
-
-    expect(await guard(t, userA)).toEqual(newer);
-    expect(await sends(t, userA)).toEqual([]);
+    vi.setSystemTime(START + HOUR - 1);
+    expect(await send(asA)).toMatchObject({ status: "rate_limited" });
+    vi.setSystemTime(START + HOUR);
+    expect(await send(asA)).toMatchObject({ status: "sent" });
+    expect(await attempts(t, userA)).toEqual([]);
   });
 
-  test("an attempt whose guard would end during the provider call does not send", async () => {
-    const { t, userA } = await setup();
-    const args = { userId: userA, attemptId: "slow" };
-    await patchUser(t, userA, {
-      setupEmailAttempt: { id: "slow", expiresAt: START + FETCH_TIMEOUT_MS },
+  test.each([
+    ["the cooldown", [], 41],
+    ["the hourly limit", [50, 40, 30, 20], 10 * 60 - 20],
+  ])(
+    "a send recorded after the reservation blocks the provider call by %s",
+    async (_name, minutes, retryAfterSeconds) => {
+      const { t, userA, asA } = await setup();
+      await addSends(
+        t,
+        userA,
+        minutes.map((ago) => START - ago * MINUTE),
+      );
+      vi.setSystemTime(START + 20 * SECOND);
+      expect(await reserve(asA, "blocked")).toMatchObject({ status: "reserved" });
+
+      // Another attempt records its accepted email in between.
+      await finish(t, userA, "other", START + SECOND);
+
+      expect(await start(t, userA, "blocked")).toEqual({
+        status: "rate_limited",
+        retryAfterSeconds,
+      });
+      expect(await attempts(t, userA)).toEqual([]);
+    },
+  );
+
+  test("an attempt whose reservation was replaced does not send", async () => {
+    const { t, userA, asA } = await setup();
+    await reserve(asA, "older");
+    vi.setSystemTime(START + RESERVATION_MS);
+    await reserve(asA, "newer");
+
+    expect(await start(t, userA, "older")).toEqual({
+      status: "rate_limited",
+      retryAfterSeconds: RESERVATION_MS / SECOND,
     });
 
-    expect(await t.query(identity.setupEmail.attemptEmail, args)).toBe(EMAIL);
-    vi.setSystemTime(START + 1);
-    expect(await t.query(identity.setupEmail.attemptEmail, args)).toBeNull();
+    expect(await start(t, userA, "newer")).toMatchObject({ status: "ready" });
+    await finish(t, userA, "older", null);
+    expect(await attempts(t, userA)).toMatchObject([{ id: "newer" }]);
+  });
+
+  test("a provider call does not start after its deadline", async () => {
+    expect(await deliver(API_KEY, EMAIL, START)).toBeNull();
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expectLogs("network");
   });
 
   test.each([
@@ -443,7 +535,7 @@ describe("sendSetupEmail", () => {
     expect(await send(asA)).toMatchObject({ status: "sent" });
   });
 
-  test("aborts a provider call that hangs, before the guard expires", async () => {
+  test("aborts a provider call that hangs", async () => {
     const { t, userA, asA } = await setup();
     let started: () => void = () => undefined;
     const reached = new Promise<void>((resolve) => {
@@ -462,9 +554,8 @@ describe("sendSetupEmail", () => {
     vi.advanceTimersByTime(FETCH_TIMEOUT_MS);
 
     expect(await pending).toEqual({ status: "failed" });
-    expect(FETCH_TIMEOUT_MS).toBeLessThan(GUARD_MS);
     expectLogs("network");
-    expect(await guard(t, userA)).toBeNull();
+    expect(await attempts(t, userA)).toEqual([]);
   });
 
   test.each([
@@ -478,7 +569,7 @@ describe("sendSetupEmail", () => {
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(await sends(t, userA)).toEqual([]);
-    expect(await guard(t, userA)).toBeNull();
+    expect(await attempts(t, userA)).toEqual([]);
     expectLogs();
   });
 
@@ -503,16 +594,10 @@ describe("sendSetupEmail", () => {
 
   test("refuses when deletion starts between the reservation and the send", async () => {
     const { t, userA, asA } = await setup();
-    const reserved = await asA.mutation(identity.setupEmail.reserveSend, {
-      attemptId: "attempt",
-      configured: true,
-    });
-    expect(reserved).toEqual({ status: "reserved", userId: userA });
+    expect(await reserve(asA, "attempt")).toEqual({ status: "reserved", userId: userA });
     await patchUser(t, userA, { deletingAt: START });
 
-    await expect(
-      t.query(identity.setupEmail.attemptEmail, { userId: userA, attemptId: "attempt" }),
-    ).rejects.toMatchObject(unauthenticated);
+    await expect(start(t, userA, "attempt")).rejects.toMatchObject(unauthenticated);
   });
 
   test("a send that completes after deletion leaves no record", async () => {
@@ -528,11 +613,7 @@ describe("sendSetupEmail", () => {
 
     // The same once the purge has deleted the account.
     await t.run((ctx) => ctx.db.delete("users", userA));
-    await t.mutation(identity.setupEmail.finishSend, {
-      userId: userA,
-      attemptId: "late",
-      sent: true,
-    });
+    await finish(t, userA, "late", START);
     expect(await sends(t, userA)).toEqual([]);
   });
 });

@@ -603,7 +603,7 @@ describe("purge", () => {
     const { t, userA, userB, asA, a, b } = await seedBoth();
     await t.run(async (ctx) => {
       await ctx.db.patch("users", userA, {
-        setupEmailAttempt: { id: "in-flight", expiresAt: START + MINUTE },
+        setupEmailAttempts: [{ id: "in-flight", sentBy: START + MINUTE }],
       });
       for (let i = 0; i < PURGE_BATCH + 50; i++) {
         await ctx.db.insert("setupEmailSends", { userId: userA, sentAt: START + i });

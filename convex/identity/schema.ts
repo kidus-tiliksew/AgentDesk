@@ -23,10 +23,19 @@ export const tables = {
     email: v.string(),
     // Set when account deletion starts; the account can no longer act.
     deletingAt: v.optional(v.number()),
-    // The on-demand setup email being sent now, which holds off a concurrent
-    // request until it finishes or expires (§Setup email). It is not a send
-    // record: a failed attempt leaves nothing behind.
-    setupEmailAttempt: v.optional(v.object({ id: v.string(), expiresAt: v.number() })),
+    // On-demand setup emails whose outcome is not known yet (§Setup email). A
+    // reservation holds off other requests until `reservedUntil`. Once the
+    // provider call starts, the attempt counts toward the limits as a send at
+    // `sentBy`, the latest time the provider can accept it. An attempt that
+    // finishes is removed, so a failed one leaves nothing behind.
+    setupEmailAttempts: v.optional(
+      v.array(
+        v.union(
+          v.object({ id: v.string(), reservedUntil: v.number() }),
+          v.object({ id: v.string(), sentBy: v.number() }),
+        ),
+      ),
+    ),
   }).index("by_clerk", ["clerkUserId"]),
 
   // Every credential an agent or client presents (component-identity

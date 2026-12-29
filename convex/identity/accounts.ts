@@ -7,7 +7,7 @@ import { ensureUser } from "./users";
 // row (req-accounts-and-connections AC-2.1) and every later requireUser finds
 // it. The Clerk identity alone selects the account; the call takes no
 // arguments. A deleting account is refused with `unauthenticated`. The result
-// leaves out the private setup email guard.
+// leaves out the private setup email attempts.
 export const ensureAccount = mutation({
   args: {},
   returns: v.object({
@@ -18,7 +18,7 @@ export const ensureAccount = mutation({
     deletingAt: v.optional(v.number()),
   }),
   handler: async (ctx) => {
-    const { setupEmailAttempt: _, ...account } = await ensureUser(ctx);
+    const { setupEmailAttempts: _, ...account } = await ensureUser(ctx);
     return account;
   },
 });
