@@ -18,7 +18,7 @@ const config: ExpoConfig = {
   name: "AgentDesk",
   slug: "agentdesk",
   scheme: "agentdesk",
-  version: "1.2",
+  version: "1.3",
   orientation: "portrait",
   userInterfaceStyle: "automatic",
   // The Prompt bubble mark on the Indigo Ink gradient. iOS masks the square
